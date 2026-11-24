@@ -62,6 +62,36 @@ def wiki_to_html(
     return parser.to_html(wiki_markup, locale)
 
 
+def can_include(audience_ids, include_audience_ids):
+    """
+    Whether content rendered for these private audience IDs may include a document with
+    include_audience_ids (either None when public). Every reader of the content must be able
+    to read it: the included document is public, or the content's audiences are a subset of
+    (or equal to) the included document's.
+    """
+    if include_audience_ids is None:
+        return True
+
+    if not audience_ids:
+        return False
+
+    return audience_ids <= include_audience_ids
+
+
+def image_sources(audience_ids):
+    """
+    The images [[Image:]] searches, in order, in content rendered for these private audience
+    IDs (None when public): an article in exactly one private knowledge base searches it, then
+    every article searches the default one.
+    """
+    sources = []
+    if audience_ids and len(audience_ids) == 1:
+        (audience_id,) = audience_ids
+        sources.append(Image.objects.filter(audience_id=audience_id))
+    sources.append(Image.objects.in_default_kb())
+    return sources
+
+
 def _format_template_content(content, params):
     """Formats a template's content using passed in arguments"""
 
@@ -432,31 +462,12 @@ class WikiParser(sumo_parser.WikiParser):
                 wiki_markup, show_toc=False, locale=locale, toc_string=_("Table of Contents")
             )
 
-    def _is_include_allowed(self, include_doc):
-        """
-        Check if the document can be included. Returns True only if every user who can
-        view this parsed content can also view the included content: the included
-        document is public, or the parsed content has audiences and they are a subset of
-        (or equal to) the included document's audiences.
-        """
-        if not include_doc.is_restricted:
-            # Unrestricted documents can always be included.
-            return True
-
-        if not self.audience_ids:
-            # Public documents and those without audiences can't include restricted ones.
-            return False
-
-        return self.audience_ids <= include_doc.audience_ids
-
     def find_image(self, title):
-        """An article in exactly one private knowledge base searches it before the default one."""
-        image = None
-        if self.audience_ids and len(self.audience_ids) == 1:
-            (audience_id,) = self.audience_ids
-            own_kb = Image.objects.filter(audience_id=audience_id)
-            image = get_object_fallback(own_kb, title, self.locale)
-        return image or super().find_image(title)
+        """The first image titled so in image_sources(), or None."""
+        for images in image_sources(self.audience_ids):
+            if image := get_object_fallback(images, title, self.locale):
+                return image
+        return None
 
     def _hook_include(self, parser, space, title):
         """Returns the document's parsed content."""
@@ -465,7 +476,7 @@ class WikiParser(sumo_parser.WikiParser):
         if not include or not include.current_revision:
             return message
 
-        if not self._is_include_allowed(include):
+        if not can_include(self.audience_ids, include.private_audience_ids):
             return message
 
         if include.id in parser.inclusions:
@@ -498,7 +509,7 @@ class WikiParser(sumo_parser.WikiParser):
         if not template or not template.current_revision:
             return message
 
-        if not self._is_include_allowed(template):
+        if not can_include(self.audience_ids, template.private_audience_ids):
             return message
 
         if template.id in parser.inclusions:
