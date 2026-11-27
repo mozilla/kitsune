@@ -19,15 +19,19 @@ class EditKBArticlePage(BasePage):
         self.edit_article_keywords_field = page.locator("input#id_keywords")
         self.edit_article_search_result_summary_field = page.locator("textarea#id_summary")
         self.edit_article_content_textarea_field = page.locator("textarea#id_content")
-        self.edit_article_toggle_syntax_highlight = page.locator(
-            "//a[text()='Toggle syntax highlighting']")
+        self.edit_article_toggle_syntax_highlight = page.locator("div#editor_wrapper + a")
         self.edit_article_expiry_date_field = page.locator("input#id_expires")
         self.edit_article_submit_for_review_button = page.locator(
-            "article#edit-document").get_by_role(
-            "button", name="Submit for Review", exact=True)
+            "article#edit-document button.btn-submit")
         self.edit_article_save_as_draft_button = page.locator(
             "article#edit-document button.btn-draft").first
         self.edit_article_draft_message = page.locator("div#draft-message")
+        self.edit_article_insert_media_button = page.locator(
+            "article#edit-document button.btn-media")
+        self.edit_article_preview_content_button = page.locator(
+            "article#edit-document button.btn-preview").first
+        self.edit_article_preview_image = lambda image_name: page.locator(
+            f"div#preview div#doc-content img[alt='{image_name}']")
 
         """Locators belonging to the submit your changes section."""
         self.edit_article_submit_changes_panel_comment_field = page.locator("input#id_comment")
@@ -58,15 +62,29 @@ class EditKBArticlePage(BasePage):
         self._clear_field(self.edit_article_search_result_summary_field)
         self._fill(self.edit_article_search_result_summary_field, text)
 
-    def fill_edit_article_content_field(self, text: str):
-        # The plain textarea is easier to drive than the syntax highlighting editor. The toggle
-        # is flipped only while the textarea is hidden, and the click is retried until the
-        # textarea shows, since a click landing while the editor is still being set up is lost.
+    def show_content_textarea(self):
+        # The toggle is flipped only while the textarea is hidden, and the click is retried
+        # until the textarea shows, since a click landing while the editor is still being set
+        # up is lost.
         if not self._is_element_visible(self.edit_article_content_textarea_field):
             self._click(self.edit_article_toggle_syntax_highlight,
                         expected_locator=self.edit_article_content_textarea_field)
+
+    def fill_edit_article_content_field(self, text: str):
+        # The plain textarea is easier to drive than the syntax highlighting editor.
+        self.show_content_textarea()
         self._clear_field(self.edit_article_content_textarea_field)
         self._fill(self.edit_article_content_textarea_field, text)
+
+    def click_on_insert_media_button(self):
+        self.show_content_textarea()
+        self._click(self.edit_article_insert_media_button)
+
+    def click_on_preview_content_button(self):
+        self._click(self.edit_article_preview_content_button)
+
+    def is_preview_image_loaded(self, image_name: str) -> bool:
+        return self._is_image_loaded(self.edit_article_preview_image(image_name))
 
     def fill_edit_article_expiry_date(self, text: str):
         self._type(self.edit_article_expiry_date_field, text, 0)

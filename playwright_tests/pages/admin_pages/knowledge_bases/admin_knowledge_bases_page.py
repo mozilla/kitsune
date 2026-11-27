@@ -16,6 +16,7 @@ class AdminKnowledgeBasesPage(BasePage):
         self.slug_input_field = page.locator("input#id_slug")
         self.is_public_checkbox = page.locator("input#id_is_public")
         self.groups_select = page.locator("select#id_groups")
+        self.confirm_publish_checkbox = page.locator("input#id_confirm_publish")
         self.save_button = page.locator("input[name='_save']")
 
         """Locators belonging to the knowledge base deletion flow."""
@@ -53,6 +54,19 @@ class AdminKnowledgeBasesPage(BasePage):
             group_names (list[str]): The group names.
         """
         self.groups_select.select_option(label=group_names)
+
+    def clear_groups(self):
+        """Deselect every group, since a public knowledge base cannot have groups."""
+        self.groups_select.select_option([])
+
+    def check_is_public_checkbox(self):
+        self._checkbox_interaction(self.is_public_checkbox, True)
+
+    def uncheck_is_public_checkbox(self):
+        self._checkbox_interaction(self.is_public_checkbox, False)
+
+    def check_confirm_publish_checkbox(self):
+        self._checkbox_interaction(self.confirm_publish_checkbox, True)
 
     def click_on_save_button(self):
         self._click(self.save_button)

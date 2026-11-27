@@ -1,4 +1,7 @@
+from urllib.parse import urljoin
+
 from playwright.sync_api import Page
+
 from playwright_tests.core.basepage import BasePage
 
 
@@ -25,6 +28,14 @@ class MediaGallery(BasePage):
         self.cancel_image_upload_during_upload_progress_button = page.locator(
             "//div[@class='field progress file off']//a[text()='Cancel']")
         self.upload_modal_file_details = page.locator("div.upload-media.file div.details")
+        self.upload_modal_knowledge_base_picker = page.locator(
+            "form#gallery-upload-image select[name='knowledge_base']")
+        self.upload_modal_public_knowledge_base_options = page.locator(
+            "form#gallery-upload-image select[name='knowledge_base'] > option")
+        self.upload_modal_private_knowledge_base_options = page.locator(
+            "form#gallery-upload-image select[name='knowledge_base'] optgroup option")
+        self.upload_modal_knowledge_base_option = lambda name: (
+            self.upload_modal_knowledge_base_picker.locator("option", has_text=name))
 
         """Locators belonging to the Edit Media description page."""
         self.edit_image_description_textarea = page.locator("//textarea[@id='id_description']")
@@ -32,6 +43,7 @@ class MediaGallery(BasePage):
 
         """Locators belonging to the media item preview page."""
         self.image_heading = page.locator("h1[class='sumo-page-heading']")
+        self.image_file = page.locator("div#media-view img")
         self.image_creator = page.locator("ul#media-meta li[class='creator'] a")
         self.image_description = page.locator("div[class='description'] p")
         self.articles_subtext = page.locator("div[class='documents'] p")
@@ -49,7 +61,15 @@ class MediaGallery(BasePage):
         self.cancel_media_insert_button = page.locator("a[href='#cancel']")
         self.upload_media_button = page.locator("//form[@id='gallery-upload-image']//"
                                                 "input[@name='upload']")
-        self.insert_media_button = page.get_by_role("button", name="Insert Image", exact=True)
+        self.insert_media_button = page.locator("div#media-modal div.submit button")
+        self.insert_media_knowledge_base_filter = page.locator(
+            "div#media-modal div.kb-filter select")
+        self.insert_media_public_knowledge_base_option = page.locator(
+            "div#media-modal div.kb-filter select option[value='']")
+        self.insert_media_private_knowledge_base_options = page.locator(
+            "div#media-modal div.kb-filter select option:not([value=''])")
+        self.insert_media_knowledge_base_option = lambda name: (
+            self.insert_media_knowledge_base_filter.locator("option", has_text=name))
         self.linked_in_document = lambda document_name: page.locator(
             "div[class='documents'] li").get_by_role("link", name=document_name, exact=True)
 
@@ -113,6 +133,24 @@ class MediaGallery(BasePage):
         """
         self._fill(self.upload_modal_description_field, description)
 
+    def click_on_upload_modal_knowledge_base_picker(self):
+        """Click on the 'Who can see this image' picker from the 'Upload' modal."""
+        self._click(self.upload_modal_knowledge_base_picker)
+
+    def select_upload_modal_knowledge_base(self, knowledge_base: str):
+        """Select who can see the image from the 'Upload' modal picker, by label."""
+        self._select_option_by_label(self.upload_modal_knowledge_base_picker, knowledge_base)
+
+    def get_upload_modal_public_knowledge_base_options(self) -> list[str]:
+        """The options listed above the private knowledge bases group of the picker."""
+        return [option.strip() for option in self._get_text_content_of_all_locators(
+            self.upload_modal_public_knowledge_base_options)]
+
+    def get_upload_modal_private_knowledge_base_options(self) -> list[str]:
+        """The private knowledge bases listed inside the picker."""
+        return [option.strip() for option in self._get_text_content_of_all_locators(
+            self.upload_modal_private_knowledge_base_options)]
+
     def click_on_upload_modal_cancel_button(self):
         """Click on the 'Cancel' button from the 'Upload' modal."""
         self._click(self.upload_modal_cancel_button)
@@ -151,6 +189,14 @@ class MediaGallery(BasePage):
              document_name (str): Document name.
         """
         self._click(self.linked_in_document(document_name))
+
+    def get_image_file_src(self) -> str:
+        """The 'src' of the image file shown on the media item preview page, as rendered."""
+        return self._get_element_attribute_value(self.image_file, "src")
+
+    def get_image_file_url(self) -> str:
+        """The absolute address of the image file shown on the media item preview page."""
+        return urljoin(self.page.url, self.get_image_file_src())
 
     def click_on_delete_this_image_button(self):
         """Click on the 'Delete this Image' button from the image preview page."""
@@ -227,6 +273,16 @@ class MediaGallery(BasePage):
         panel.
         """
         self._click(self.search_gallery_search_button_modal)
+
+    def get_insert_media_private_knowledge_base_options(self) -> list[str]:
+        """The private knowledge bases listed by the 'Insert image...' modal filter."""
+        self._wait_for_locator(self.insert_media_knowledge_base_filter)
+        return [option.strip() for option in self._get_text_content_of_all_locators(
+            self.insert_media_private_knowledge_base_options)]
+
+    def select_insert_media_knowledge_base(self, knowledge_base: str):
+        """Filter the 'Insert image...' modal by a knowledge base, by label."""
+        self._select_option_by_label(self.insert_media_knowledge_base_filter, knowledge_base)
 
     def click_on_cancel_media_insert(self):
         """Click on the 'Cancel' button from the 'Insert image...' modal."""
