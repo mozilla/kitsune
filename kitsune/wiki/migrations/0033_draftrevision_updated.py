@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('wiki', '0025_revisiontranslationrecord'),
+        ('wiki', '0032_alter_document_locale_alter_draftrevision_locale_and_more'),
     ]
 
     operations = [
