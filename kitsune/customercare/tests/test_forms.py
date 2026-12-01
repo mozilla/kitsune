@@ -8,6 +8,7 @@ from kitsune.customercare.models import SupportTicket
 from kitsune.products.tests import (
     ProductFactory,
     ProductSupportConfigFactory,
+    SupportCoverageFactory,
     TopicFactory,
     ZendeskConfigFactory,
     ZendeskTopicConfigurationFactory,
@@ -455,6 +456,36 @@ class ZendeskFormTests(TestCase):
 
         urgency_values = [value for value, _ in form.fields["urgency"].choices if value]
         self.assertEqual(urgency_values, ["critical", "high", "normal"])
+
+    def test_enterprise_form_does_not_offer_mobile_platforms(self):
+        self.vpn_zendesk.enable_os_field = True
+        coverage = SupportCoverageFactory(
+            product=self.vpn_product, zendesk_config=self.vpn_zendesk
+        )
+        for form_coverage, value, valid in (
+            (None, "android", True),
+            (None, "ios", True),
+            (coverage, "android", False),
+            (coverage, "ios", False),
+            (coverage, "linux64", True),
+        ):
+            with self.subTest(enterprise=bool(form_coverage), os=value):
+                form = ZendeskForm(
+                    {
+                        "email": self.user.email,
+                        "category": "vpn-connection-issues",
+                        "subject": "Connection trouble",
+                        "description": "Cannot connect",
+                        "os": value,
+                    },
+                    product=self.vpn_product,
+                    zendesk_config=self.vpn_zendesk,
+                    coverage=form_coverage,
+                    user=self.user,
+                )
+                self.assertEqual(form.is_valid(), valid)
+                if not valid:
+                    self.assertEqual(set(form.errors), {"os"})
 
     def test_config_controls_required_fields_and_rejects_other_configs_topics(self):
         self.relay_zendesk.enable_os_field = True

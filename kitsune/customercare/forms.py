@@ -59,7 +59,7 @@ URGENCY_CHOICES = [
     (
         "critical",
         # L10n: Please don't translate "SEV1". It's a standard severity level name.
-        _lazy("SEV1 (Critical) – Production outage or security risk"),
+        _lazy("SEV1 (Critical) – Production outage or security incident"),
     ),
     (
         "high",
@@ -188,6 +188,11 @@ class ZendeskForm(forms.Form):
                 if config.loginless_only == is_loginless
             ],
         ]
+
+        if coverage:
+            self.fields["os"].choices = [
+                choice for choice in OS_CHOICES if choice[0] not in ("android", "ios")
+            ]
 
         for name, enabled in (
             ("os", zendesk_config.enable_os_field),
