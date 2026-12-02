@@ -2,9 +2,11 @@ import re
 
 from django import forms
 from django.conf import settings
+from django.core.validators import MaxLengthValidator
 from django.utils.translation import gettext_lazy as _lazy
 from django.utils.translation import pgettext
 
+from kitsune.customercare.markup import render_description
 from kitsune.customercare.models import accepted_context_for
 from kitsune.customercare.utils import create_support_ticket
 from kitsune.products.models import ZendeskTopicConfiguration
@@ -110,6 +112,10 @@ URGENCY_TAGS = {
     "critical": "seg-sev1",
 }
 
+# Zendesk silently truncates comment bodies past 64 kB.
+MAX_DESCRIPTION_HTML_BYTES = 64_000
+DESCRIPTION_TOO_LONG = _lazy("This description is too long to send. Please shorten it.")
+
 
 class ZendeskForm(forms.Form):
     """Form for submitting a ticket to Zendesk."""
@@ -148,7 +154,17 @@ class ZendeskForm(forms.Form):
         required=False,
     )
     subject = forms.CharField(label=_lazy("Subject"), max_length=255)
-    description = forms.CharField(label=_lazy("Tell us more"), widget=forms.Textarea())
+    description = forms.CharField(
+        label=_lazy("Tell us more"),
+        widget=forms.Textarea(),
+        # Rejects long input unrendered; not max_length, whose maxlength makes browsers clip pastes.
+        validators=[MaxLengthValidator(MAX_DESCRIPTION_HTML_BYTES, message=DESCRIPTION_TOO_LONG)],
+        # L10n: Keep the three backticks (```) as they are: typing them marks code.
+        help_text=_lazy(
+            "You can format text with Markdown. To share an error message or code, "
+            "put it between two lines of three backticks (```)."
+        ),
+    )
     country = forms.CharField(widget=forms.HiddenInput, required=False, max_length=255)
 
     def __init__(self, *args, product, zendesk_config, coverage=None, user=None, **kwargs):
@@ -215,6 +231,12 @@ class ZendeskForm(forms.Form):
             raise forms.ValidationError(_lazy("Please enter a valid email address."))
 
         return email
+
+    def clean_description(self):
+        description = self.cleaned_data["description"]
+        if len(render_description(description).encode("utf-8")) > MAX_DESCRIPTION_HTML_BYTES:
+            raise forms.ValidationError(DESCRIPTION_TOO_LONG)
+        return description
 
     def send(self, user):
         """Create a SupportTicket record and trigger async classification."""

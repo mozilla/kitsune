@@ -9,10 +9,13 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _lazy
 from django.utils.translation import pgettext_lazy
+from markupsafe import Markup
 
+from kitsune.customercare.markup import plain_html, render_description
 from kitsune.groups.models import GroupProfile
 from kitsune.products.models import Product, ProductSupportConfig, Topic
 from kitsune.sumo.models import ModelBase
+from kitsune.sumo.sanitize import RESTRICTED_HTML_ATTRIBUTES, RESTRICTED_HTML_TAGS, clean
 
 # Products whose Zendesk product value differs from their slug.
 ZENDESK_PRODUCT_VALUES = {
@@ -366,6 +369,22 @@ class SupportTicket(ModelBase):
         # would be a webhook-appended reply.
         first_reply_index = 0 if self.last_synced_at is None else 1
         return [c for c in self.comments[first_reply_index:] if c.get("public", False)]
+
+    @property
+    def description_html(self):
+        """The description as safe HTML; once synced, Zendesk's copy of it (the first comment)."""
+        if self.last_synced_at is None:
+            return Markup(render_description(self.description))
+        if self.comments:
+            return Markup(
+                clean(
+                    self.comments[0].get("body", ""),
+                    tags=RESTRICTED_HTML_TAGS,
+                    attributes=RESTRICTED_HTML_ATTRIBUTES,
+                    strip=True,
+                )
+            )
+        return Markup(plain_html(self.description))
 
     @classmethod
     def statuses_in_group(cls, group):
