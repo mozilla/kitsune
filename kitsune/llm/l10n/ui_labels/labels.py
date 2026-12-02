@@ -15,6 +15,8 @@ MARKUP = re.compile(r"\[\[|\{|<|''")
 LETTER = re.compile(r"[^\W\d_]")
 PATH = re.compile(r"\s(?:>|→|->|\|)\s")
 KEYS = {"ctrl", "shift", "alt", "command", "cmd", "option", "enter", "return", "tab", "esc", "fn"}
+# The number that an LLM sees in front of a label, like the ⟦3⟧ in ⟦3⟧{menu View}.
+NUMBER = re.compile(r"⟦\d+⟧")
 BOLD = "'''"
 HIDDEN = chr(0)
 
@@ -43,7 +45,7 @@ class LabelUse(NamedTuple):
         Say what the text is: a "label", or something a product never translates.
 
         A {pref} holds a label or config text. The test here only catches what is
-        plainly config. The LLM that reads the whole article for owners settles the rest.
+        plainly config. The LLM that translates the article settles the rest.
         """
         if self.kind == "pref" and CONFIG_TEXT.fullmatch(self.text.replace(BOLD, "").strip()):
             return "config"
@@ -86,12 +88,12 @@ def find_labels(content: str) -> dict[int, LabelUse]:
     }
 
 
-def number_labels(content: str, uses: dict[int, LabelUse], prefix: str = "") -> str:
+def number_labels(content: str, uses: dict[int, LabelUse]) -> str:
     """
     Return an article for an LLM to read: without its comments, and with a number in
     front of each of the given labels, like ⟦3⟧{menu View}.
     """
     for number, use in sorted(uses.items(), key=lambda item: item[1].start, reverse=True):
         brace = content.rindex("{", 0, use.start)
-        content = f"{content[:brace]}⟦{prefix}{number}⟧{content[brace:]}"
+        content = f"{content[:brace]}⟦{number}⟧{content[brace:]}"
     return COMMENT.sub("", content)

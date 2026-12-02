@@ -7,73 +7,9 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
     initial = True
 
-    dependencies = [
-        ("wiki", "0031_knowledge_base_presentation"),
-    ]
+    dependencies = []
 
     operations = [
-        migrations.CreateModel(
-            name="UILabelPairs",
-            fields=[
-                (
-                    "revision",
-                    models.OneToOneField(
-                        on_delete=django.db.models.deletion.CASCADE,
-                        primary_key=True,
-                        related_name="+",
-                        serialize=False,
-                        to="wiki.revision",
-                    ),
-                ),
-                (
-                    "pairs",
-                    models.JSONField(
-                        help_text="Map of a translated label's position to its English label's position."
-                    ),
-                ),
-                (
-                    "explanation",
-                    models.TextField(
-                        blank=True,
-                        help_text="What the LLM said about its pairs, for looking into a wrong one.",
-                    ),
-                ),
-                (
-                    "answer_version",
-                    models.CharField(
-                        help_text="Which version of the question, and which model, gave this answer.",
-                        max_length=64,
-                    ),
-                ),
-            ],
-            options={
-                "verbose_name": "UI label pairs",
-                "verbose_name_plural": "UI label pairs",
-            },
-        ),
-        migrations.CreateModel(
-            name="UISpotList",
-            fields=[
-                (
-                    "id",
-                    models.AutoField(
-                        auto_created=True, primary_key=True, serialize=False, verbose_name="ID"
-                    ),
-                ),
-                ("owner", models.CharField(max_length=32, unique=True)),
-                (
-                    "strings_by_text",
-                    models.JSONField(
-                        default=dict,
-                        help_text="Map of an English text, without its case and trailing punctuation, to its strings: each with its ID, its exact text, and the number of its spot.",
-                    ),
-                ),
-                ("built_at", models.DateTimeField(auto_now=True)),
-            ],
-            options={
-                "abstract": False,
-            },
-        ),
         migrations.CreateModel(
             name="UIStringSource",
             fields=[
@@ -115,38 +51,6 @@ class Migration(migrations.Migration):
             },
         ),
         migrations.CreateModel(
-            name="UILabelOwners",
-            fields=[
-                (
-                    "revision",
-                    models.OneToOneField(
-                        on_delete=django.db.models.deletion.CASCADE,
-                        primary_key=True,
-                        related_name="+",
-                        serialize=False,
-                        to="wiki.revision",
-                    ),
-                ),
-                (
-                    "owners",
-                    models.JSONField(
-                        help_text='Map of a label\'s position to its kind, its text, its owner, the reason when the owner is "unknown", and its spot.'
-                    ),
-                ),
-                (
-                    "answer_version",
-                    models.CharField(
-                        help_text="Which version of the question, and which model, gave these answers.",
-                        max_length=64,
-                    ),
-                ),
-            ],
-            options={
-                "verbose_name": "UI label owners",
-                "verbose_name_plural": "UI label owners",
-            },
-        ),
-        migrations.CreateModel(
             name="UIStringCatalog",
             fields=[
                 (
@@ -172,6 +76,13 @@ class Migration(migrations.Migration):
                     models.JSONField(
                         default=dict,
                         help_text="Map of string ID to its source comment. English only.",
+                    ),
+                ),
+                (
+                    "strings_by_text",
+                    models.JSONField(
+                        default=dict,
+                        help_text="Map of a text, without its case and trailing punctuation, to the strings that have it: each with its ID and its exact text. English only.",
                     ),
                 ),
                 (

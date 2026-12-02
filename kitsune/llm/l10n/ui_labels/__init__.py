@@ -21,7 +21,7 @@ Words used throughout:
   each locale the product ships, which means each language it is released in.
 - A source is a repository where products keep their strings.
 - A catalog is all of one owner's strings in one locale.
-- A spot is a group of an owner's strings that share their English text and are
-  translated the same way in every locale. "View" in the menu bar and "View" on
-  a button are two spots if any locale translates them differently.
+- A spot is one of the ways an owner translates a text in a locale, with the
+  strings that have it. "View" in Firefox has several in French: "Affichage" in
+  the menu bar, and "Voir" in the password manager.
 """
