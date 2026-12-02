@@ -6,6 +6,7 @@ import requests
 from django.test import SimpleTestCase
 
 from kitsune.llm.l10n.ui_labels.strings import sync as sync_module
+from kitsune.llm.l10n.ui_labels.strings.catalogs import get_strings_with_text
 from kitsune.llm.l10n.ui_labels.strings.sources import SOURCES
 from kitsune.llm.l10n.ui_labels.strings.sync import sync
 from kitsune.llm.models import UIStringCatalog, UIStringSource
@@ -73,7 +74,7 @@ class SyncTests(TestCase):
     def test_saves_english_and_shipped_locales_once_per_commit(self, latest_commit, tarball, _):
         tarball.return_value = Download(
             {
-                "locale/templates/app.ftl": "# A button\nsave = Save\n",
+                "locale/templates/app.ftl": "# A button\nsave = Save\nsave-as = Save…\n",
                 # The soft hyphen in this word is a line-breaking hint, and isn't kept.
                 "locale/fr/app.ftl": "save = Enre\u00adgistrer\n",
                 "locale/pl/app.ftl": "save = Zapisz\n",
@@ -87,13 +88,26 @@ class SyncTests(TestCase):
         self.assertEqual(
             self.catalogs(),
             {
-                ("mozilla-account", "en-US"): {"locale/app.ftl:save": "Save"},
+                ("mozilla-account", "en-US"): {
+                    "locale/app.ftl:save": "Save",
+                    "locale/app.ftl:save-as": "Save…",
+                },
                 ("mozilla-account", "fr"): {"locale/app.ftl:save": "Enregistrer"},
                 ("mozilla-account", "pl"): {"locale/app.ftl:save": "Zapisz"},
             },
         )
         english = UIStringCatalog.objects.get(locale="en-US")
         self.assertEqual(english.comments, {"locale/app.ftl:save": "A button"})
+        # A label finds the strings with its exact text. Only when there are none
+        # does it find those that differ in case or a last "…".
+        found = get_strings_with_text(["Save", "save"])["mozilla-account"]
+        self.assertEqual(
+            {text: [string["id"] for string in strings] for text, strings in found.items()},
+            {
+                "Save": ["locale/app.ftl:save"],
+                "save": ["locale/app.ftl:save", "locale/app.ftl:save-as"],
+            },
+        )
         self.assertEqual(UIStringSource.objects.get().commit, "abc123")
 
         self.assertFalse(sync(SOURCE))

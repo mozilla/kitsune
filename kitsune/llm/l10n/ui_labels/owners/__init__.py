@@ -2,9 +2,9 @@
 Owners: who they are, and which one each label of an article belongs to.
 
 This file is the list of the owners we know about, each with a sentence that tells
-an LLM what it is, and what we keep about one label's owner. `lookup.py` finds the
-owner of each label of an article, by asking an LLM whose screen shows it.
-`prompt.py` is what the LLM is told.
+an LLM what it is, and what an LLM says about one label's owner. The LLM that
+translates an article first says whose screen shows each of its labels.
+`prompt.py` is how it is asked.
 """
 
 from dataclasses import dataclass
@@ -34,18 +34,15 @@ class LabelOwner:
     What an LLM said about one label of an article: its owner, and its spot.
 
     `owner` is an owner's name, "unknown", or "config" for the name or value of a
-    preference. `spot` is the IDs of the strings in the label's spot. It is empty
-    when the LLM said none fits, and None when it was shown no spots for the owner.
-
-    These fields are what `UILabelOwners` saves for a label. Raise `QUESTION_VERSION`
-    when they change, so that answers saved with the old ones are asked for again.
+    preference. `spot` is the one of the owner's translations of the text that the
+    label means. It is empty when the LLM said none fits, and None when it was
+    shown no spots for the owner.
     """
 
-    kind: str
     text: str
     owner: str
     unknown_reason: str = ""
-    spot: list[str] | None = None
+    spot: str | None = None
 
 
 # Why a label has no owner we know. A label's screen can belong to something else.

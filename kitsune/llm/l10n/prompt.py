@@ -6,6 +6,12 @@ from langchain_core.messages import AIMessage
 from langchain_core.prompts import ChatPromptTemplate
 
 from kitsune.llm.l10n.config import L10N_PROTECTED_TERMS
+from kitsune.llm.l10n.ui_labels.owners.prompt import (
+    LABEL_OWNERS_DELIMITER,
+    LABELS_AND_ARTICLE,
+    OWNER_INSTRUCTIONS,
+    PROMPT_VALUES,
+)
 
 TRANSLATION_DELIMITER = "<<<<translation-delimiter>>>>"
 TRANSLATION_PARSER_REGEX = re.compile(
@@ -15,10 +21,14 @@ TRANSLATION_PARSER_REGEX = re.compile(
 ANCHOR_MAP_DELIMITER = "<<<<anchor-map-delimiter>>>>"
 ANCHOR_MAP_KEY_VALUE_DELIMITER = ">>>>"
 
-TRANSLATION_INSTRUCTIONS = """
-# Role and task
+TRANSLATION_INSTRUCTIONS = (
+    """
+# Role{% if not labels %} and task{% endif %}
 - You are an expert at translating technical documents written in Wiki syntax about Mozilla's products from {{ source_language }} to {{ target_language }}.
 - However, the definitions, rules, and task instructions provided below **take precedence over everything else**.
+{% if labels %}"""
+    + OWNER_INSTRUCTIONS
+    + """{% endif -%}
 - Your task is to translate the given {{ source_language }} text into {{ target_language }}, **strictly following** the definitions, rules, and task instructions provided below.
 - You may be given a "prior translation" as well. If so, the task instructions will describe how to use the "prior translation" to complete your task.
 
@@ -59,7 +69,7 @@ r"\\{(button|menu|pref) [^}]*\\}"
 - **IMPORTANT**: Extract **ALL** `wiki-hook`, `wiki-article-link`, `wiki-external-link`, and `wiki-ui-element` elements from the **ENTIRE** {{ source_language }} text of the "prior translation". Each element becomes a key in the `prior-translation-wiki-map`, and each key's value is its corresponding translation found in the {{ target_language }} text of the "prior translation".
 - This `prior-translation-wiki-map` preserves human-localized wiki elements, which **must be reused** whenever those elements appear anywhere in your translation, regardless of whether they appear in changed or unchanged sections.
 - If no "prior translation" is provided, the `prior-translation-wiki-map` should be set to an empty `dict`.
-{%- if official_ui_labels or config_prefs %}
+{%- if labels or config_prefs %}
 - **The only exception** to reusing this map's values is a `wiki-ui-element` for which rule #4 below gives another answer.
 {%- endif %}
 
@@ -80,7 +90,7 @@ r"\\{(button|menu|pref) [^}]*\\}"
 
     - In other words, preserve unchanged both the tags and the text inside the tags.
     - For example, each of the strings `{for win10}` and `{key Ctrl+T}` and `{filepath file}` should be preserved unchanged.
-{%- if official_ui_labels or config_prefs %}
+{%- if labels or config_prefs %}
 
 3. **CRITICAL RULE**: For **every** `wiki-hook`, `wiki-article-link`, or `wiki-external-link` you encounter **anywhere** in the text (whether in same or different parts), you **MUST** perform the following steps in order:
     - **FIRST**: Check if the element exists as a key within the `prior-translation-wiki-map`.
@@ -97,11 +107,9 @@ r"\\{(button|menu|pref) [^}]*\\}"
         - `{{ pref|safe }}`
 {%- endfor %}
 {%- endif %}
-{%- if official_ui_labels %}
-    - **It is listed here with its official translation**: write that translation. The product itself shows it, so no other wording is correct, **even when the `prior-translation-wiki-map` has another value for the element**. When the words around the element depend on it, such as an ending or a particle attached to it, make them agree with the official translation.
-{%- for source, target in official_ui_labels %}
-        - `{{ source|safe }}` → `{{ target|safe }}`
-{%- endfor %}
+{%- if labels %}
+    - **It is a numbered label of part 1 that you answered `config` for**: **preserve it unchanged**, both the tag and the text inside it.
+    - **It is a numbered label of part 1, and its entry there shows an official translation for the owner you chose** (or for the spot you chose, when the owner has spots listed): write that official translation. The product itself shows it, so no other wording is correct, **even when the `prior-translation-wiki-map` has another value for the element**. When the words around the element depend on it, such as an ending or a particle attached to it, make them agree with the official translation.
 {%- endif %}
     - **It exists as a key within the `prior-translation-wiki-map`**: use its value from the map. This preserves human localization.
     - **Otherwise**: **preserve it unchanged**.
@@ -117,6 +125,9 @@ r"\\{(button|menu|pref) [^}]*\\}"
 {%- endif %}
 
 # Task Instructions
+{%- if labels %}
+Decide your part 1 answers first. The steps that follow are for part 2.
+{%- endif %}
 1. **Build the `prior-translation-wiki-map`**:
    - If a "prior translation" is provided, extract **ALL** wiki elements (`wiki-hook`, `wiki-article-link`, `wiki-external-link`, and `wiki-ui-element`) from the **ENTIRE** {{ source_language }} text of the "prior translation" and map each to its corresponding translation in the {{ target_language }} text.
    - This map must include wiki elements from **both** the unchanged AND changed sections of the prior translation.
@@ -125,18 +136,35 @@ r"\\{(button|menu|pref) [^}]*\\}"
    - A part may **only** be treated as "the same" if it is **character-for-character identical** to the corresponding part of the prior translation's {{ source_language }} text. Any difference in the number, order, or contents of its `{for ...}`/`{/for}` tags or any of its wiki elements (`wiki-hook`, `wiki-article-link`, `wiki-external-link`, `wiki-ui-element`) means that part is **different** and **must be freshly translated** (obeying all rules above).
    - **Never** copy a part from the prior translation when its `{for ...}`/`{/for}` structure or wiki elements have changed, even if its meaning is similar. In particular, do not merge multiple distinct `{for ...}` blocks into one, and do not drop, add, or reorder any `{for ...}`/`{/for}` tags relative to the {{ source_language }} text you've been asked to translate.
 3. For each part that is the same, **copy** its corresponding translation from the {{ target_language }} text of the "prior translation".
+{%- if labels %}
+   - In a part that you copy, change nothing but the text inside a `wiki-ui-element` for which Rule #4 gives another answer. If the prior translation left out a label, a step or a `{for}` block that the {{ source_language }} text has, or added one, keep the part as the translator wrote it.
+{%- endif %}
 4. For each part that is different, **freshly translate** that part:
    - **Remember to obey ALL of the `Rules for translating special strings`**.
-   - **CRITICAL**: Even in different/changed parts, you **MUST** check the `prior-translation-wiki-map` for every wiki element (per Rule #3{% if official_ui_labels or config_prefs %} and Rule #4{% endif %}) before translating. This ensures already-localized wiki elements are preserved.
-   - Only translate text that is not covered by the protection rules. Wiki elements found in the map must use their map values.{% if official_ui_labels or config_prefs %} The only exception is a `wiki-ui-element` for which Rule #4 gives another answer.{% endif %}
+   - **CRITICAL**: Even in different/changed parts, you **MUST** check the `prior-translation-wiki-map` for every wiki element (per Rule #3{% if labels or config_prefs %} and Rule #4{% endif %}) before translating. This ensures already-localized wiki elements are preserved.
+   - Only translate text that is not covered by the protection rules. Wiki elements found in the map must use their map values.{% if labels or config_prefs %} The only exception is a `wiki-ui-element` for which Rule #4 gives another answer.{% endif %}
 5. **Combine** the copied parts and the freshly translated parts into a final translation.
-{%- if official_ui_labels or config_prefs %} As you combine them, make sure that **every** `wiki-ui-element` in **every** part, copied or freshly translated, follows Rule #4.
+{%- if labels or config_prefs %} As you combine them, make sure that **every** `wiki-ui-element` in **every** part, copied or freshly translated, follows Rule #4.
 {%- endif %}
+{%- if labels %}
+6. In your response, include your part 1 answers, your final translation, and an explanation describing what you did for each step. **Begin the explanation with part 1**: for each numbered label, write a line with its number, the label, the owner and the spot you chose, and in a few words what in the article told you so.
+7. **Format** your response by providing the following, in the order listed, and nothing else:
+   - Your part 1 answers, one line for each numbered label.
+   - The delimiter `{{ label_owners_delimiter }}` on its own line.
+   - Your final translation, **without any added commentary, formatting, markdown fences, or extra text of any kind**.
+   - The delimiter `{{ delimiter }}`.
+   - Your explanation.
+{%- else %}
 6. In your response, include your final translation and an explanation describing what you did for each step.
 7. **Format** your response by providing your final translation, followed by the delimiter `{{ delimiter }}`, followed by your explanation. Your final translation **must be provided without any added commentary, formatting, markdown fences, or extra text of any kind**.
+{%- endif %}
 """
+)
 
-SOURCE_ARTICLE = """
+SOURCE_ARTICLE = (
+    "{% if labels %}"
+    + LABELS_AND_ARTICLE
+    + """{% endif %}
 # Prior translation
 
 {%if prior_source_text -%}
@@ -161,6 +189,7 @@ There is no prior translation.
 {{ source_text|safe }}
 ```
 """
+)
 
 ANCHOR_MAP_INSTRUCTIONS = """
 # Role and task
@@ -205,9 +234,16 @@ def translation_parser(message: AIMessage) -> dict[str, Any]:
     with the translation and the explanation. Special characters in the translation and
     the explanation often caused JSON decode errors when the StructuredOutputParser was
     used.
+
+    A reply that starts with lines about the owners of UI labels has those under
+    "label_owners" as well.
     """
     result = {}
-    content = message.text
+    label_owners, found, content = message.text.partition(LABEL_OWNERS_DELIMITER)
+    if found:
+        result["label_owners"], content = label_owners, content.lstrip()
+    else:
+        content = message.text
 
     mo = TRANSLATION_PARSER_REGEX.match(content)
 
@@ -229,7 +265,7 @@ translation_prompt = ChatPromptTemplate(
         ("human", SOURCE_ARTICLE),
     ),
     template_format="jinja2",
-).partial(protected_terms=L10N_PROTECTED_TERMS, delimiter=TRANSLATION_DELIMITER)
+).partial(protected_terms=L10N_PROTECTED_TERMS, delimiter=TRANSLATION_DELIMITER, **PROMPT_VALUES)
 
 
 anchor_map_prompt = ChatPromptTemplate(

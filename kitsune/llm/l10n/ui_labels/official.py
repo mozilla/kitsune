@@ -1,27 +1,37 @@
 """
 Find the official label for a label in a locale: the translation its owner shows.
 
-An owner can have several translations for a label's text. These rules settle
-which one is the official label, in this order:
+An owner can have several translations for a label's text. Each is a spot. These
+rules settle which one is the official label, in this order:
 
-- The translated article already has one of them, and the label's spot doesn't
-  name another one: keep it.
+- The translated article already has one of them, and the label's spot isn't
+  another one: keep it.
 - Only one translation: use it.
-- The label's spot, which an LLM chose from the article: use its translation.
+- The label's spot, which an LLM chose from the article: use it.
 - Still unclear: leave the label, and say what the choices are.
 
 A Spanish article may have the official label of another variant of Spanish for
 the same string. That is kept too.
 """
 
+import re
+from collections.abc import Iterable
 from typing import NamedTuple
 
+from django.conf import settings
+
 from kitsune.llm.l10n.ui_labels.owners import OWNERS, LabelOwner
-from kitsune.llm.l10n.ui_labels.strings.catalogs import get_owners_shipping, get_translations
+from kitsune.llm.l10n.ui_labels.strings.catalogs import (
+    get_owners_shipping,
+    get_strings_with_text,
+    get_translations,
+)
 from kitsune.llm.l10n.ui_labels.strings.locales import SPANISH_VARIANTS
-from kitsune.llm.l10n.ui_labels.strings.spots import get_strings_with_text
 from kitsune.llm.l10n.ui_labels.text import normalize
-from kitsune.llm.models import UISpotList
+
+# A translation with any of these in it would break the label it is written into, so
+# it can't be an official label.
+BREAKS_MARKUP = re.compile(r"[{}\[\]<>\n]")
 
 # Why a label has no official label.
 NO_OWNER = "no owner"  # It belongs to something we don't know, or it isn't a label.
@@ -52,91 +62,90 @@ class OfficialLabel(NamedTuple):
 
 
 class OfficialLabels:
-    """The official labels for the labels of one English revision, in one locale."""
+    """What the owners show in one locale for the texts of an English revision's labels."""
 
-    def __init__(self, owners: dict[int, LabelOwner], locale: str):
-        self.owners = owners
-        self.found = get_strings_with_text(
-            label_owner.text for label_owner in owners.values() if label_owner.owner in OWNERS
-        )
-        self.loaded = set(UISpotList.objects.values_list("owner", flat=True))
+    def __init__(self, texts: Iterable[str], locale: str):
+        self.found = get_strings_with_text(texts)
+        self.loaded = get_owners_shipping(settings.WIKI_DEFAULT_LANGUAGE)
         self.shipping = get_owners_shipping(locale)
-        wanted: dict[str, set[str]] = {}
-        for label_owner in owners.values():
-            if label_owner.owner in self.shipping and (strings := self._strings(label_owner)):
-                wanted.setdefault(label_owner.owner, set()).update(s["id"] for s in strings)
+        string_ids = {
+            owner: [string["id"] for strings in by_text.values() for string in strings]
+            for owner, by_text in self.found.items()
+            if owner in self.shipping
+        }
         self.translated = {
-            owner: get_translations(owner, locale, ids) for owner, ids in wanted.items()
+            owner: get_translations(owner, locale, ids) for owner, ids in string_ids.items()
         }
         # Spanish translators also use the labels of Spanish as other countries speak it.
         self.variants = {
             owner: [get_translations(owner, variant, ids) for variant in SPANISH_VARIANTS]
-            for owner, ids in wanted.items()
+            for owner, ids in string_ids.items()
             if locale == "es"
         }
 
-    def of(self, position: int, written: str | None = None) -> OfficialLabel:
+    def spots(self, owner: str, text: str) -> dict[str, list[str]]:
         """
-        Find the official label for the label at a position.
+        Return the owner's spots for a text: each of its translations in the locale,
+        with the IDs of the strings that have it.
+        """
+        translated = self.translated.get(owner, {})
+        spots: dict[str, list[str]] = {}
+        same: dict[str, str] = {}
+        for string in self.found.get(owner, {}).get(text, ()):
+            translation = translated.get(string["id"])
+            if translation and not BREAKS_MARKUP.search(translation):
+                # Translations that differ only in things like the kind of apostrophe are one.
+                shown = same.setdefault(normalize(translation), translation)
+                spots.setdefault(shown, []).append(string["id"])
+        return spots
+
+    def of(self, label_owner: LabelOwner, written: str | None = None) -> OfficialLabel:
+        """
+        Find the official label for a label, given what an LLM said about its owner.
 
         `written` is what the translated article has there now, if anything.
         """
-        label_owner = self.owners[position]
-        if label_owner.owner not in OWNERS:
+        owner, text = label_owner.owner, label_owner.text
+        if owner not in OWNERS:
             return OfficialLabel(NO_OWNER)
-        if label_owner.owner not in self.loaded:
+        if owner not in self.loaded:
             return OfficialLabel(NOT_LOADED)
-        if not (strings := self._strings(label_owner)):
+        if text not in self.found.get(owner, {}):
             return OfficialLabel(NO_STRING)
-        if label_owner.owner not in self.shipping:
+        if owner not in self.shipping:
             return OfficialLabel(NOT_SHIPPED)
-
-        translated = self.translated[label_owner.owner]
-        labels = _distinct(translated[s["id"]] for s in strings if s["id"] in translated)
-        spot_labels = _distinct(translated[i] for i in label_owner.spot or () if i in translated)
-        if not labels or (label_owner.spot and not spot_labels):
-            return OfficialLabel(NOT_TRANSLATED, labels=labels)
+        if not (labels := tuple(self.spots(owner, text))):
+            return OfficialLabel(NOT_TRANSLATED)
         # The spot wins when the article has another of the locale's official labels.
-        # A label of another variant of Spanish isn't one the spot could have named,
+        # A label of another variant of Spanish isn't one the spot could have been,
         # so it doesn't disagree with the spot.
-        spot_says_another = (
-            len(spot_labels) == 1
+        spot_is_another = (
+            label_owner.spot
             and written is not None
-            and normalize(written) != normalize(spot_labels[0])
+            and normalize(written) != normalize(label_owner.spot)
             and normalize(written) in map(normalize, labels)
         )
         if (
             written is not None
-            and not spot_says_another
-            and normalize(written) in map(normalize, (*labels, *self.variant_labels(position)))
+            and not spot_is_another
+            and normalize(written) in map(normalize, (*labels, *self.variant_labels(label_owner)))
         ):
             return OfficialLabel(KEPT, written, labels)
         if len(labels) == 1:
             return OfficialLabel(ONLY_ONE, labels[0], labels)
-        if len(spot_labels) == 1:
-            return OfficialLabel(SPOT, spot_labels[0], labels)
+        if label_owner.spot:
+            return OfficialLabel(SPOT, label_owner.spot, labels)
         return OfficialLabel(UNCLEAR, labels=labels)
 
-    def variant_labels(self, position: int) -> tuple[str, ...]:
+    def variant_labels(self, label_owner: LabelOwner) -> set[str]:
         """
-        Return the official labels that the other variants of Spanish have for the
-        label at a position. A Spanish article may have one of them.
+        Return the official labels that the other variants of Spanish have for a
+        label. A Spanish article may have one of them.
         """
-        label_owner = self.owners[position]
-        return _distinct(
+        strings = self.found.get(label_owner.owner, {}).get(label_owner.text, ())
+        return {
             variant[string["id"]]
             for variant in self.variants.get(label_owner.owner, ())
-            for string in self._strings(label_owner)
+            for string in strings
             if string["id"] in variant
-        )
-
-    def _strings(self, label_owner: LabelOwner) -> list[dict]:
-        return self.found.get(label_owner.owner, {}).get(label_owner.text, [])
-
-
-def _distinct(texts) -> tuple[str, ...]:
-    """Return the texts that differ after the usual clean-up, in the order they came."""
-    seen: dict[str, str] = {}
-    for text in texts:
-        seen.setdefault(normalize(text), text)
-    return tuple(seen.values())
+        }

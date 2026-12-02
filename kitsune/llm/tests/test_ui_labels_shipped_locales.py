@@ -1,8 +1,8 @@
 from unittest.mock import patch
 
-from django.test import SimpleTestCase, override_settings
+from django.test import SimpleTestCase
 
-from kitsune.llm.l10n.ui_labels.strings import github, shipped_locales
+from kitsune.llm.l10n.ui_labels.strings import shipped_locales
 from kitsune.llm.l10n.ui_labels.strings.locales import get_catalog_locales, get_product_codes
 
 
@@ -74,14 +74,3 @@ class ShippedTests(SimpleTestCase):
             file_text.return_value = text
             with self.subTest(text), self.assertRaises(ValueError):
                 shipped_locales.get_shipped_codes("firefox")
-
-    @patch.object(github.requests, "get")
-    @override_settings(UI_LABELS_GITHUB_TOKEN="secret")
-    def test_the_token_only_goes_to_the_github_api(self, get):
-        github.get_latest_commit("mozilla/fxa", "main")
-        github.get_file_text("mozilla/fxa", "main", "README.md")
-        github.get_tarball("mozilla/fxa", "abc")
-        self.assertEqual(
-            ["Authorization" in call.kwargs["headers"] for call in get.call_args_list],
-            [True, False, False],
-        )

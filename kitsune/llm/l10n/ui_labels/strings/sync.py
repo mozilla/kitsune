@@ -26,6 +26,7 @@ from kitsune.llm.l10n.ui_labels.strings.parsers.standalone import parse
 from kitsune.llm.l10n.ui_labels.strings.parsers.ui_string import UIString
 from kitsune.llm.l10n.ui_labels.strings.shipped_locales import get_shipped_codes
 from kitsune.llm.l10n.ui_labels.strings.sources import SOURCES, OwnerFiles, Source
+from kitsune.llm.l10n.ui_labels.text import loosen
 from kitsune.llm.models import UIStringCatalog, UIStringSource
 
 log = logging.getLogger("k.llm")
@@ -48,6 +49,10 @@ type Files = dict[OwnerFiles, dict[str, dict[str, bytes]]]
 def sync(source: Source) -> bool:
     """
     Read a source's strings again if anything about them changed, and say whether it did.
+
+    It asks GitHub for the source's latest commit, and makes a fingerprint of all that
+    decides what we would save. Only when the fingerprint is new does it download the
+    source, save its catalogs, and check that none are missing.
 
     What goes wrong is saved on the source. A sync that fails keeps every string of
     the last one that worked. An owner whose strings are missing where we expect
@@ -78,15 +83,14 @@ def sync(source: Source) -> bool:
         if fingerprint == record.fingerprint:
             return False
         with github.get_tarball(source.repo, commit) as download, transaction.atomic():
-            missing = _Reading(source, record, shipped).read(cast(IO[bytes], download.raw))
+            reading = _Reading(source, record, shipped)
+            reading.save_catalogs(cast(IO[bytes], download.raw))
             record.update(
                 commit=commit,
                 fingerprint=fingerprint,
                 synced_at=timezone.now(),
-                error=" ".join(missing),
+                error=" ".join(reading.check()),
             )
-        for problem in missing:
-            log.error(problem)
     except Exception as error:
         # Without a fingerprint the next sync reads the source again, which replaces
         # this error with whatever is still wrong then.
@@ -104,9 +108,9 @@ class _Reading:
         self.shipped = shipped
         self.saved: dict[OwnerFiles, set[str]] = defaultdict(set)
 
-    def read(self, download: IO[bytes]) -> list[str]:
+    def save_catalogs(self, download: IO[bytes]) -> None:
         """
-        Save the download's strings, and return a sentence for each owner missing some.
+        Save the download's strings.
 
         A source whose top folders are locales is saved one locale at a time, as
         the download passes each. Any other source is saved at the end.
@@ -132,20 +136,15 @@ class _Reading:
                     raise ValueError(f"{self.source.repo} holds more than we expect to read.")
                 top = path.partition("/")[0]
                 if self.source.by_locale and top != folder:
-                    self._save_catalogs(files)
+                    self._save_shipped(files)
                     files.clear()
                     folder = top
                 data = cast(IO[bytes], archive.extractfile(member)).read()
                 for owner_files, (code, string_path) in found:
                     files[owner_files][code][string_path] = data
-        self._save_catalogs(files)
-        return [
-            problem
-            for owner_files in self.source.owner_files
-            if (problem := self._check(owner_files))
-        ]
+        self._save_shipped(files)
 
-    def _save_catalogs(self, files: Files) -> None:
+    def _save_shipped(self, files: Files) -> None:
         """Save English and each locale that ships, from the files read so far."""
         for owner_files, by_code in files.items():
             if "" in by_code:
@@ -191,11 +190,19 @@ class _Reading:
         if not entries:
             return
         row = {"owner": owner_files.owner, "source": self.record, "locale": locale}
+        strings = {
+            _storable(entry.id): _storable(entry.text).replace(SOFT_HYPHEN, "")
+            for entry in entries
+        }
+        # A label is looked up by its English text.
+        by_text = defaultdict(list)
+        for string_id in sorted(strings) if english else ():
+            by_text[loosen(strings[string_id])].append(
+                {"id": string_id, "text": strings[string_id]}
+            )
         fields = {
-            "strings": {
-                _storable(entry.id): _storable(entry.text).replace(SOFT_HYPHEN, "")
-                for entry in entries
-            },
+            "strings": strings,
+            "strings_by_text": by_text,
             "comments": {
                 _storable(entry.id): _storable(entry.comment)
                 for entry in entries
@@ -208,31 +215,37 @@ class _Reading:
             UIStringCatalog.objects.update_or_create(**row, defaults=fields)
         self.saved[owner_files].add(locale)
 
-    def _check(self, owner_files: OwnerFiles) -> str | None:
+    def check(self) -> list[str]:
         """
-        Drop the locales the owner no longer ships, and say where the repository
-        has no strings but we expect some.
+        Drop the locales that an owner no longer ships, and return a sentence for
+        each owner whose strings are missing where we expect some.
 
         Missing strings usually mean a moved folder or a wrong locale code. Those
         locales keep the rows they had, so their labels don't quietly go back to
         English.
         """
-        saved = self.saved[owner_files]
-        expected: set[str] = set()
-        if owner_files.translates_every_locale:
-            expected |= self.shipped.get(owner_files.owner, set())
-        if not self.source.by_locale:
-            expected.add(settings.WIKI_DEFAULT_LANGUAGE)
-        missing = expected - saved
-        dropped = UIStringCatalog.objects.filter(
-            source=self.record, owner=owner_files.owner
-        ).exclude(locale__in=saved | missing)
-        if locales := sorted(dropped.values_list("locale", flat=True)):
-            log.info(f"{owner_files.owner} no longer ships {locales} from {self.source.repo}.")
-            dropped.delete()
-        if not missing:
-            return None
-        return f"{self.source.repo} has no strings for {owner_files.owner} in {sorted(missing)}."
+        problems = []
+        for owner_files in self.source.owner_files:
+            saved = self.saved[owner_files]
+            expected: set[str] = set()
+            if owner_files.translates_every_locale:
+                expected |= self.shipped.get(owner_files.owner, set())
+            if not self.source.by_locale:
+                expected.add(settings.WIKI_DEFAULT_LANGUAGE)
+            missing = expected - saved
+            dropped = UIStringCatalog.objects.filter(
+                source=self.record, owner=owner_files.owner
+            ).exclude(locale__in=saved | missing)
+            if locales := sorted(dropped.values_list("locale", flat=True)):
+                log.info(f"{owner_files.owner} no longer ships {locales} from {self.source.repo}.")
+                dropped.delete()
+            if missing:
+                problems.append(
+                    f"{self.source.repo} has no strings for {owner_files.owner} "
+                    f"in {sorted(missing)}."
+                )
+                log.error(problems[-1])
+        return problems
 
 
 def _storable(text: str) -> str:

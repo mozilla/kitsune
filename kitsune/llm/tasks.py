@@ -5,7 +5,6 @@ from django.utils import timezone
 
 from kitsune.flagit.models import FlaggedObject
 from kitsune.llm.l10n.ui_labels.strings.sources import SOURCES
-from kitsune.llm.l10n.ui_labels.strings.spots import build_spot_lists
 from kitsune.llm.l10n.ui_labels.strings.sync import sync
 from kitsune.llm.support.classifiers import classify_question
 from kitsune.sumo.decorators import skip_if_read_only_mode
@@ -113,9 +112,3 @@ def sync_ui_strings() -> None:
 @skip_if_read_only_mode
 def sync_ui_string_source(name: str) -> None:
     sync(SOURCES[name])
-
-
-@shared_task
-@skip_if_read_only_mode
-def build_ui_spot_lists() -> None:
-    build_spot_lists()

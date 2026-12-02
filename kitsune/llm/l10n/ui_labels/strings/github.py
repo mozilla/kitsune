@@ -35,13 +35,8 @@ def get_tarball(repo: str, commit: str) -> requests.Response:
     return _get(f"{CODELOAD}/{repo}/tar.gz/{commit}", stream=True)
 
 
-def _get(url: str, headers: dict[str, str] | None = None, **kwargs) -> requests.Response:
-    headers = dict(headers or {})
-    if settings.UI_LABELS_GITHUB_TOKEN and url.startswith(f"{API}/"):
-        headers["Authorization"] = f"Bearer {settings.UI_LABELS_GITHUB_TOKEN}"
-    response = requests.get(
-        url, headers=headers, timeout=settings.UI_LABELS_GITHUB_TIMEOUT, **kwargs
-    )
+def _get(url: str, **kwargs) -> requests.Response:
+    response = requests.get(url, timeout=settings.UI_LABELS_GITHUB_TIMEOUT, **kwargs)
     if not response.ok:
         response.close()
     response.raise_for_status()

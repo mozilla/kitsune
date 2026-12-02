@@ -3,6 +3,7 @@ from typing import Any
 
 import waffle
 from django.conf import settings
+from langchain_core.exceptions import OutputParserException
 from sentry_sdk import capture_exception
 
 from kitsune.llm.l10n.config import L10N_LLM_MODEL
@@ -14,7 +15,7 @@ from kitsune.llm.l10n.prompt import (
     translation_parser,
     translation_prompt,
 )
-from kitsune.llm.l10n.ui_labels.translation import TranslationLabels
+from kitsune.llm.l10n.ui_labels.translation import NO_LABELS, TranslationLabels
 from kitsune.llm.utils import build_chain_with_retry, get_llm
 from kitsune.wiki.models import Document, RevisionAnchorRecord
 
@@ -49,10 +50,15 @@ def check_labels(labels: TranslationLabels, content: dict[str, Any]) -> None:
     Give the labels of a translated content their official labels, and add what was
     done to the explanation that staff can read.
     """
-    if not (labels.uses or labels.config_prefs or labels.unanswered):
+    if not (labels.uses or labels.config_prefs):
         return
+    if labels.uses and "label_owners" not in content:
+        # Like any reply that doesn't follow the format, it isn't used, and the task tries again.
+        raise OutputParserException(
+            "The LLM response says nothing about the owners of the labels."
+        )
     try:
-        checked = labels.check(content["translation"])
+        checked = labels.check(content["translation"], content.pop("label_owners", ""))
         explanation = labels.explain(checked)
     except Exception as err:
         # As above: the translation stays as the LLM wrote it.
@@ -115,8 +121,7 @@ def translate(doc: Document, target_locale: str) -> dict[str, dict[str, Any]]:
             source_text=get_source_text(content_attribute),
             prior_source_text=prior_source_text,
             prior_target_text=prior_target_text,
-            official_ui_labels=labels.for_prompt if labels else [],
-            config_prefs=labels.config_prefs if labels else [],
+            **(labels.for_prompt if labels else NO_LABELS),
         )
 
         if payload["source_text"]:
