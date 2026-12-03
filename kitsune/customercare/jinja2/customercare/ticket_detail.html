@@ -23,7 +23,7 @@
 {% block thread_post_body %}
   {# A chat's description only repeats its subject, "Conversation with <name>". #}
   {% if not ticket.is_chat %}
-    {{ ticket.description | e | replace('\n', '<br>') | safe }}
+    {{ ticket.description_html }}
   {% endif %}
 {% endblock %}
 

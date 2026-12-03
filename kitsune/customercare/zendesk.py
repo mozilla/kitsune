@@ -13,6 +13,7 @@ from zenpy.lib.api_objects import OrganizationMembership, Ticket
 from zenpy.lib.api_objects import User as ZendeskUser
 from zenpy.lib.exception import APIException, RecordNotFoundException, ZenpyException
 
+from kitsune.customercare.markup import render_description
 from kitsune.customercare.models import SupportTicket, TicketHeld
 from kitsune.groups.models import GroupProfile
 from kitsune.products.utils import get_support_locale
@@ -443,10 +444,16 @@ class ZendeskClient:
                 }
             )
 
+        description = ticket_fields.get("description")
         ticket_kwargs = {
             "subject": ticket_fields.get("subject")
             or f"{ticket_fields.get('product_title', 'Product')} support",
-            "comment": {"body": ticket_fields.get("description") or str(NO_RESPONSE)},
+            # Zendesk renders an end user's comment only from html_body, never Markdown in body.
+            "comment": (
+                {"html_body": render_description(description)}
+                if description
+                else {"body": str(NO_RESPONSE)}
+            ),
             "ticket_form_id": ticket_fields.get("ticket_form_id"),
         }
 

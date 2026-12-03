@@ -25,6 +25,7 @@ from kitsune.customercare.utils import send_support_ticket_to_zendesk
 from kitsune.customercare.zendesk import (
     ENTERPRISE_SUPPORT_TAG,
     LOGINLESS_TAG,
+    NO_RESPONSE,
     ZendeskClient,
     ZendeskProvisioningConflict,
 )
@@ -116,6 +117,23 @@ class ZendeskClientTests(TestCase):
             "ssa-sign-in-failure-automation",
         ]
         self.assertEqual(call_args.tags, expected_tags)
+
+    @patch("kitsune.customercare.zendesk.Zenpy")
+    def test_create_ticket_sends_the_description_as_html(self, mock_zenpy):
+        self.user.profile.zendesk_id = "123"
+        for description, expected in (
+            ("```\nx < y\n```", {"html_body": "<pre><code>x &lt; y\n</code></pre>"}),
+            ("", {"body": NO_RESPONSE}),
+        ):
+            with self.subTest(description=description):
+                mock_client = mock_zenpy.return_value
+                client = ZendeskClient()
+                client.update_user = Mock(return_value=Mock(id=456))
+
+                client.create_ticket(self.user, {"subject": "Help", "description": description})
+
+                ticket = mock_client.tickets.create.call_args[0][0]
+                self.assertEqual(ticket.comment, expected)
 
     def enterprise_ticket(self, **fields):
         """An enterprise ticket from a provisioned member of a company linked in Zendesk."""

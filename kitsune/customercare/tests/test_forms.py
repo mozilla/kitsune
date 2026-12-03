@@ -578,6 +578,31 @@ class ZendeskFormTests(TestCase):
                 self.assertFalse(form.is_valid())
                 self.assertEqual(set(form.errors), {field})
 
+    def test_description_must_fit_zendesk_once_rendered(self):
+        # Zendesk truncates comments past 64 kB, so size is the rendered HTML in bytes.
+        for description, valid in (
+            ("<" * 20_000, False),
+            ("é" * 33_000, False),
+            ("x" * 60_000, True),
+            # Renders small, but input past the cap is rejected before it is rendered.
+            ("x" + "\n" * 64_000 + "y", False),
+        ):
+            with self.subTest(description=description[:3], length=len(description)):
+                form = ZendeskForm(
+                    {
+                        "category": "vpn-connection-issues",
+                        "subject": "Connection trouble",
+                        "description": description,
+                    },
+                    product=self.vpn_product,
+                    zendesk_config=self.vpn_zendesk,
+                    user=self.user,
+                )
+                self.assertEqual(form.is_valid(), valid)
+                self.assertEqual(set(form.errors), set() if valid else {"description"})
+                # A maxlength attribute would let the browser clip a pasted log silently.
+                self.assertNotIn("maxlength", str(form["description"]))
+
     @patch("kitsune.customercare.tasks.zendesk_submission_classifier.delay")
     def test_disabled_fields_drop_submitted_values(self, mock_task):
         for value in ("invalid-choice", "critical"):
