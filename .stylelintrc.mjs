@@ -1,8 +1,36 @@
-{
-  "extends": "stylelint-config-recommended-scss",
+import fs from "node:fs";
+import path from "node:path";
+
+// Stylelint only looks for packages next to this file. The pre-commit hook keeps
+// its own copies elsewhere (NODE_PATH), so look there first, then in node_modules.
+const folders = [
+  ...(process.env.NODE_PATH ?? "").split(path.delimiter).filter(Boolean),
+  path.join(import.meta.dirname, "node_modules"),
+];
+
+// Returns the full path of a package's main file.
+function find(name) {
+  for (const folder of folders) {
+    const manifest = path.join(folder, name, "package.json");
+    if (!fs.existsSync(manifest)) {
+      continue;
+    }
+    const pkg = JSON.parse(fs.readFileSync(manifest, "utf8"));
+    let entry = pkg.exports ?? pkg.main ?? "index.js";
+    // "exports" can be nested, e.g. {".": {"import": "./index.mjs"}}.
+    while (typeof entry === "object") {
+      entry = entry["."] ?? entry.import ?? entry.require ?? entry.default;
+    }
+    return path.join(folder, name, entry);
+  }
+  throw new Error(`Cannot find "${name}". Run "npm ci", or commit through pre-commit.`);
+}
+
+export default {
+  "extends": find("stylelint-config-recommended-scss"),
   "plugins": [
-    "stylelint-order",
-    "@stylistic/stylelint-plugin"
+    find("stylelint-order"),
+    find("@stylistic/stylelint-plugin")
   ],
   "defaultSeverity": "warning",
   "rules": {
@@ -117,7 +145,7 @@
   "overrides": [
     {
       "files": ["svelte/**/*.svelte"],
-      "customSyntax": "postcss-html"
+      "customSyntax": find("postcss-html")
     },
     {
       "files": ["kitsune/sumo/static/sumo/scss/config/**/*.scss"],
@@ -136,4 +164,4 @@
       }
     }
   ]
-}
+};
