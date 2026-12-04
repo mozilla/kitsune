@@ -53,6 +53,11 @@ PERIODIC_TASKS_ALL = {
         "task": "kitsune.products.tasks.sync_product_versions",
         "schedule": crontab(hour="*/6", minute="10"),
     },
+    # Daily at 04:20.
+    "sync_os_releases": {
+        "task": "kitsune.products.tasks.sync_os_releases",
+        "schedule": crontab(hour="4", minute="20"),
+    },
     # Customer Care Periodic Tasks
     # Daily at 03:30.
     "auto_reject_old_zendesk_spam": {

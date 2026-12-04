@@ -17,6 +17,7 @@ from kitsune.groups.onboarding import link_zendesk_organization
 from kitsune.products.models import (
     CuratedBlock,
     CuratedBlockItem,
+    OSRelease,
     Platform,
     Product,
     ProductSupportConfig,
@@ -182,6 +183,20 @@ class PlatformAdmin(admin.ModelAdmin):
     list_editable = ("slug", "display_order", "visible")
 
 
+class OSReleaseAdmin(admin.ModelAdmin):
+    list_display = ("name", "family", "slug", "visible", "display_order")
+    list_filter = ("family", "visible")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
 class TopicSlugHistoryAdmin(admin.ModelAdmin):
     list_display = ("topic", "slug", "created")
     list_display_links = ("topic", "slug")
@@ -191,6 +206,7 @@ class TopicSlugHistoryAdmin(admin.ModelAdmin):
 
 
 admin.site.register(Platform, PlatformAdmin)
+admin.site.register(OSRelease, OSReleaseAdmin)
 admin.site.register(Product, ProductAdmin)
 admin.site.register(Topic, TopicAdmin)
 admin.site.register(Version, VersionAdmin)

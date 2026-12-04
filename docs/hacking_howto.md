@@ -225,10 +225,11 @@ For more details see the [pre-commit docs](https://pre-commit.com).
 
     One of the packages Kitsune uses, ``product_details``, needs to fetch
     JSON files containing historical Firefox version data and write them
-    within its package directory. To set this up, run this command to do
-    the initial fetch:
+    within its package directory. Fetch this data and initialize the operating
+    system release catalog used by support forms:
     ```sh
         docker compose exec web ./manage.py update_product_details
+        docker compose exec web ./manage.py sync_os_releases
     ```
 
 ### Using Django Debug Toolbar

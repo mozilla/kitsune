@@ -1,0 +1,31 @@
+{% set os_errors = form.os_family.errors or form.os_release.errors or form.os_other.errors %}
+<li class="os-fields cf{% if os_errors %} has-error invalid{% endif %}" data-os-fields>
+  <fieldset class="os-fields--group" aria-describedby="os-fields-help">
+    <legend class="os-fields--legend">
+      {{ form.os_family.label }}
+      {# L10n: Shown under the heading of a group of support form fields that can be left empty. #}
+      <span class="os-fields--optional">{{ _('Optional') }}</span>
+    </legend>
+    {# L10n: Help under the operating system heading on the support form. #}
+    <div id="os-fields-help" class="field-help-text">{{ _('Select the operating system where the issue occurs.') }}</div>
+    <div class="os-fields--choices">
+      {% for radio in form.os_family %}
+        {{ radio.tag()|safe }}<label for="{{ radio.id_for_label }}">{{ radio.choice_label }}</label>
+      {% endfor %}
+    </div>
+    {{ form.os_family.errors }}
+
+    <div class="os-fields--part" data-os-part="release">
+      {{ form.os_release.label_tag()|safe }}
+      <div id="{{ form.os_release.auto_id }}_helptext" class="field-help-text">{{ form.os_release.help_text }}</div>
+      {{ form.os_release|safe }}
+      {{ form.os_release.errors }}
+    </div>
+
+    <div class="os-fields--part" data-os-part="other">
+      {{ form.os_other.label_tag()|safe }}
+      {{ form.os_other|safe }}
+      {{ form.os_other.errors }}
+    </div>
+  </fieldset>
+</li>

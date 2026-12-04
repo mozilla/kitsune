@@ -98,6 +98,24 @@ Holds and other send failures wait, with notes, in the staff Zendesk spam queue;
 can release or reject them. Releasing retries delivery and both membership checks, and a
 still-missing membership leaves the ticket pending. Sync never releases held tickets.
 
+## Operating system details
+
+Release choices sync daily from endoflife.date through `sync_os_releases`. A failed
+product sync keeps its last-good choices. Customers pick a release cycle or type their
+own version, which is stored as text without a release. Windows and Linux releases are
+also offered with an architecture, x64 and ARM64, plus x86 for Windows 10. That rule lives
+in `release_architectures`, because endoflife.date has no architecture data. The
+architecture comes only from that choice.
+
+`ZENDESK_OS_FIELD_ID` receives the legacy OS code. Zendesk's `platform` text field,
+configured by `ZENDESK_OS_DETAILS_FIELD_ID`, receives one English line, such as
+`Ubuntu 24.04 LTS, ARM64`, or `Linux: Slackware 15` for a typed version. Set to `0`,
+that field is omitted but the details remain stored on the ticket. Sends and failed-ticket
+retries use the stored details and release label, not the current catalog.
+
+Windows or Linux without an architecture sends no legacy OS code or platform tag;
+the details line still identifies the family and any selected release.
+
 ## Chat
 
 Who can chat and when chats are revoked: [Live chat](enterprise-support.md#live-chat).

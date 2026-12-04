@@ -143,10 +143,14 @@
     {% endif %}
   </div>
 
-  {% if obj.channel == "direct_support" and (obj.os or obj.update_channel or obj.country) %}
+  {% if obj.channel == "direct_support" and (obj.os_details or obj.os or obj.update_channel or obj.country) %}
     <div class="thread-detail--context">
       <div class="thread-detail--context-left">
-        {% if obj.os %}<span class="question-entry--meta-item">{{ obj.os }}</span>{% endif %}
+        {% if obj.os_details %}
+          <span class="question-entry--meta-item">{{ obj.os_details_text() }}</span>
+        {% elif obj.os %}
+          <span class="question-entry--meta-item">{{ obj.os }}</span>
+        {% endif %}
         {% if obj.update_channel %}<span class="question-entry--meta-item">{{ obj.update_channel }}</span>{% endif %}
         {% if obj.country %}<span class="question-entry--meta-item">{{ obj.country }}</span>{% endif %}
       </div>
