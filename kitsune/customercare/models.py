@@ -7,13 +7,14 @@ from django.db.models import Q
 from django.db.models.functions import Substr
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy as _lazy
 from django.utils.translation import pgettext_lazy
 from markupsafe import Markup
 
 from kitsune.customercare.markup import plain_html, render_description
 from kitsune.groups.models import GroupProfile
-from kitsune.products.models import Product, ProductSupportConfig, Topic
+from kitsune.products.models import OSArchitecture, OSFamily, Product, ProductSupportConfig, Topic
 from kitsune.sumo.models import ModelBase
 from kitsune.sumo.sanitize import RESTRICTED_HTML_ATTRIBUTES, RESTRICTED_HTML_TAGS, clean
 
@@ -230,6 +231,7 @@ class SupportTicket(ModelBase):
     category = models.CharField(max_length=255)
     email = models.EmailField()
     os = models.CharField(max_length=50, blank=True, default="")
+    os_details = models.JSONField(default=dict, db_default={}, blank=True)
     country = models.CharField(max_length=255, blank=True, default="")
     update_channel = models.CharField(max_length=100, blank=True, default="")
     policy_distribution = models.CharField(max_length=255, blank=True, default="")
@@ -334,6 +336,22 @@ class SupportTicket(ModelBase):
     @property
     def channel(self):
         return "direct_support"
+
+    def os_details_text(self) -> str:
+        details = self.os_details
+        if not details:
+            return ""
+
+        head = details.get("release_label")
+        if not head:
+            head = str(OSFamily(details["family"]).label)
+            if other := details.get("other"):
+                # L10n: An operating system family and the name typed by the user, e.g. "Linux: Slackware 15".
+                head = _("{family}: {name}").format(family=head, name=" ".join(other.split()))
+        parts = [head]
+        if architecture := details.get("architecture"):
+            parts.append(str(OSArchitecture(architecture).label))
+        return ", ".join(parts)
 
     @property
     def is_syncable(self):

@@ -4,7 +4,7 @@ from unittest.mock import MagicMock, Mock, patch
 import requests
 from django.core.exceptions import ImproperlyConfigured
 from django.test import override_settings
-from django.utils import timezone
+from django.utils import timezone, translation
 from django.utils.dateparse import parse_datetime
 from waffle.testutils import override_switch
 from zenpy.lib.exception import APIException, RecordNotFoundException
@@ -180,6 +180,8 @@ class SendSupportTicketToZendeskTests(TestCase):
         self.submission.category = "test"
         self.submission.email = "test@example.com"
         self.submission.os = "win64"
+        self.submission.os_details = {}
+        self.submission.os_details_text.return_value = ""
         self.submission.country = "US"
         self.submission.update_channel = ""
         self.submission.policy_distribution = ""
@@ -376,6 +378,24 @@ class TicketContextCreationAndDeliveryTests(TestCase):
                     self.assertEqual(fields["organization_id"], self.organization.zendesk_id)
                 else:
                     self.assertNotIn("organization_id", fields)
+
+    @patch("kitsune.customercare.utils.ZendeskClient")
+    @translation.override("fr")
+    def test_send_passes_the_os_details_line_in_english(self, mock_client):
+        ticket = EnterpriseTicketFactory(
+            user=self.user,
+            coverage=self.coverage,
+            os="linux_arm64",
+            os_details={"family": "other", "other": "FreeBSD 14", "architecture": "arm64"},
+        )
+        mock_client.return_value.create_ticket.return_value = Mock(ticket=Mock(id=12345))
+        ticket.refresh_from_db()
+
+        self.assertTrue(send_support_ticket_to_zendesk(ticket))
+
+        fields = mock_client.return_value.create_ticket.call_args.args[1]
+        self.assertEqual(fields["os_details"], "Other: FreeBSD 14, ARM64")
+        self.assertEqual(fields["os"], "linux_arm64")
 
     def test_automation_tags_use_snapshot_but_taxonomy_tags_stay_live(self):
         topic = TopicFactory(products=[self.product], title="Deployment", legacy_tag="technical")

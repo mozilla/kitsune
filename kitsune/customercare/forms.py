@@ -9,20 +9,38 @@ from django.utils.translation import pgettext
 from kitsune.customercare.markup import render_description
 from kitsune.customercare.models import accepted_context_for
 from kitsune.customercare.utils import create_support_ticket
-from kitsune.products.models import ZendeskTopicConfiguration
+from kitsune.products.models import OSArchitecture, OSFamily, OSRelease, ZendeskTopicConfiguration
 
-OS_CHOICES = [
-    ("", _lazy("Select platform")),
-    ("win64", _lazy("Windows 64-bit")),
-    ("win_arm64", _lazy("Windows ARM64/AArch64")),
-    ("win32", _lazy("Windows 32-bit")),
-    ("mac", _lazy("macOS")),
-    ("linux64", _lazy("Linux 64-bit")),
-    ("linux_arm64", _lazy("Linux ARM64/AArch64")),
-    ("linux32", _lazy("Linux 32-bit")),
-    ("android", _lazy("Android")),
-    ("ios", _lazy("iOS")),
-]
+OS_CODES = {
+    (OSFamily.WINDOWS, OSArchitecture.X64): "win64",
+    (OSFamily.WINDOWS, OSArchitecture.ARM64): "win_arm64",
+    (OSFamily.WINDOWS, OSArchitecture.X86): "win32",
+    (OSFamily.MACOS, ""): "mac",
+    (OSFamily.LINUX, OSArchitecture.X64): "linux64",
+    (OSFamily.LINUX, OSArchitecture.ARM64): "linux_arm64",
+    (OSFamily.ANDROID, ""): "android",
+    (OSFamily.IOS, ""): "ios",
+}
+RELEASE_FAMILIES = (OSFamily.WINDOWS, OSFamily.MACOS, OSFamily.LINUX)
+
+ARCHITECTURE_KEYWORDS = {
+    OSArchitecture.X64: "64-bit x86_64 amd64",
+    OSArchitecture.ARM64: "aarch64",
+    OSArchitecture.X86: "32-bit i386 i686",
+}
+
+
+def release_architectures(release):
+    """The architectures a release is also offered with, each as its own choice."""
+    if release.family == OSFamily.WINDOWS:
+        # 32-bit Windows ended with Windows 10.
+        if release.slug == "windows-10":
+            return (OSArchitecture.X64, OSArchitecture.ARM64, OSArchitecture.X86)
+        return (OSArchitecture.X64, OSArchitecture.ARM64)
+    if release.family == OSFamily.LINUX:
+        return (OSArchitecture.X64, OSArchitecture.ARM64)
+    return ()
+
 
 UPDATE_CHANNEL_CHOICES = [
     ("", _lazy("Select update channel")),
@@ -82,7 +100,6 @@ OS_TAGS = {
     "mac": "seg-platform-mac",
     "linux64": "seg-platform-linux64",
     "linux_arm64": "seg-platform-linux-arm64",
-    "linux32": "seg-platform-linux32",
     "android": "seg-platform-android",
     "ios": "seg-platform-ios",
     "other": "seg-platform-other",
@@ -117,6 +134,22 @@ MAX_DESCRIPTION_HTML_BYTES = 64_000
 DESCRIPTION_TOO_LONG = _lazy("This description is too long to send. Please shorten it.")
 
 
+class OSReleaseSelect(forms.Select):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.os_choices = {}
+
+    def create_option(self, name, value, label, selected, index, subindex=None, attrs=None):
+        option = super().create_option(name, value, label, selected, index, subindex, attrs)
+        if choice := self.os_choices.get(value):
+            release, architecture = choice
+            option["attrs"]["data-family"] = release.family
+            option["attrs"]["data-keywords"] = " ".join(
+                filter(None, (release.keywords, ARCHITECTURE_KEYWORDS.get(architecture)))
+            )
+        return option
+
+
 class ZendeskForm(forms.Form):
     """Form for submitting a ticket to Zendesk."""
 
@@ -131,18 +164,27 @@ class ZendeskForm(forms.Form):
     urgency = forms.ChoiceField(
         label=_lazy("What is the impact to your org?"),
         choices=URGENCY_CHOICES,
-        widget=forms.HiddenInput,
         required=False,
     )
-    os = forms.ChoiceField(
-        label=_lazy("What operating system does your device use?"),
-        choices=OS_CHOICES,
+    os_family = forms.ChoiceField(
+        label=_lazy("Operating system"),
+        choices=OSFamily.choices,
+        widget=forms.RadioSelect,
         required=False,
+    )
+    os_release = forms.ChoiceField(
+        label=_lazy("Version"),
+        # L10n: Help for the searchable list of operating system versions on the support form.
+        help_text=_lazy("Select from the list, or type a version that isn't listed."),
+        widget=OSReleaseSelect,
+        required=False,
+    )
+    os_other = forms.CharField(
+        label=_lazy("Operating system name and version"), max_length=100, required=False
     )
     update_channel = forms.ChoiceField(
         label=_lazy("What update channel are you using?"),
         choices=UPDATE_CHANNEL_CHOICES,
-        widget=forms.HiddenInput,
         required=False,
     )
     policy_distribution = forms.ChoiceField(
@@ -150,7 +192,6 @@ class ZendeskForm(forms.Form):
         # every copy of Firefox in their company.
         label=_lazy("How are you distributing policies?"),
         choices=POLICY_DISTRIBUTION_CHOICES,
-        widget=forms.HiddenInput,
         required=False,
     )
     subject = forms.CharField(label=_lazy("Subject"), max_length=255)
@@ -206,20 +247,49 @@ class ZendeskForm(forms.Form):
         ]
 
         if coverage:
-            self.fields["os"].choices = [
-                choice for choice in OS_CHOICES if choice[0] not in ("android", "ios")
+            self.fields["os_family"].choices = [
+                choice
+                for choice in self.fields["os_family"].choices
+                if choice[0] not in (OSFamily.ANDROID, OSFamily.IOS)
+            ]
+
+        # Each value is a release slug, or "slug:architecture" for a release with its architecture.
+        self.os_choices = {}
+        if zendesk_config.enable_os_field:
+            grouped_choices = {}
+            for release in OSRelease.objects.visible():
+                rows = grouped_choices.setdefault(release.family, [])
+                self.os_choices[release.slug] = (release, "")
+                rows.append((release.slug, release.name))
+                for architecture in release_architectures(release):
+                    value = f"{release.slug}:{architecture}"
+                    self.os_choices[value] = (release, architecture)
+                    rows.append((value, f"{release.name} {architecture.label}"))
+            self.fields["os_release"].widget.os_choices = self.os_choices
+            self.fields["os_release"].choices = [
+                ("", _lazy("Not sure")),
+                *[
+                    (label, grouped_choices[family])
+                    for family, label in OSFamily.choices
+                    if family in grouped_choices
+                ],
+                # L10n: The operating system version isn't in the list.
+                ("other", _lazy("Not listed")),
             ]
 
         for name, enabled in (
-            ("os", zendesk_config.enable_os_field),
+            ("os_family", zendesk_config.enable_os_field),
+            ("os_release", zendesk_config.enable_os_field),
+            ("os_other", zendesk_config.enable_os_field),
             ("update_channel", zendesk_config.enable_deployment_fields),
             ("policy_distribution", zendesk_config.enable_deployment_fields),
             ("urgency", zendesk_config.enable_urgency_field),
         ):
             field = self.fields[name]
             field.disabled = not enabled
-            field.widget = forms.Select(choices=field.choices) if enabled else forms.HiddenInput()
-            field.required = enabled and name != "os"
+            if not enabled:
+                field.widget = forms.HiddenInput()
+            field.required = enabled and not name.startswith("os_")
 
         self.label_suffix = ""
 
@@ -243,6 +313,35 @@ class ZendeskForm(forms.Form):
             raise forms.ValidationError(DESCRIPTION_TOO_LONG)
         return description
 
+    def clean(self):
+        cleaned_data = super().clean()
+        family = cleaned_data.get("os_family") or ""
+        other = cleaned_data.get("os_other") or ""
+        release, architecture = self.os_choices.get(cleaned_data.get("os_release"), (None, ""))
+        if release and family and family != release.family:
+            self.add_error(
+                "os_release", _lazy("Choose a version of the selected operating system.")
+            )
+            return cleaned_data
+
+        if release:
+            details = {
+                "family": release.family,
+                "release": release.slug,
+                "release_label": release.name,
+                "architecture": architecture,
+            }
+        # Typed text: "Use …" with JavaScript, the always-shown name field without it.
+        elif other and family in RELEASE_FAMILIES:
+            details = {"family": family, "release": "other", "other": other}
+        elif other and family in ("", OSFamily.OTHER):
+            details = {"family": OSFamily.OTHER, "other": other}
+        else:
+            details = {"family": family}
+        cleaned_data["os_details"] = {name: value for name, value in details.items() if value}
+        cleaned_data["os"] = OS_CODES.get((details["family"], details.get("architecture", "")), "")
+        return cleaned_data
+
     def send(self, user):
         """Create a SupportTicket record and trigger async classification."""
         zendesk_topic = self.topics.get(self.cleaned_data.get("category"))
@@ -264,6 +363,8 @@ class ZendeskForm(forms.Form):
         ):
             if tag := tags.get(self.cleaned_data.get(field)):
                 zendesk_tags.append(tag)
+        if self.cleaned_data.get("os_details", {}).get("family") == OSFamily.OTHER:
+            zendesk_tags.append(OS_TAGS["other"])
 
         if settings.STAGE:
             zendesk_tags.append("stage")
@@ -280,6 +381,7 @@ class ZendeskForm(forms.Form):
             category=self.cleaned_data.get("category", ""),
             email=self.cleaned_data["email"],
             os=self.cleaned_data.get("os", ""),
+            os_details=self.cleaned_data.get("os_details", {}),
             country=self.cleaned_data.get("country", ""),
             update_channel=self.cleaned_data.get("update_channel", ""),
             policy_distribution=self.cleaned_data.get("policy_distribution", ""),

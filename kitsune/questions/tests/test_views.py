@@ -9,6 +9,7 @@ from pyquery import PyQuery as pq
 from kitsune.flagit.models import FlaggedObject
 from kitsune.products.models import ProductSupportConfig
 from kitsune.products.tests import (
+    OSReleaseFactory,
     ProductFactory,
     ProductSupportConfigFactory,
     TopicFactory,
@@ -209,6 +210,37 @@ class AAQZendeskRedirectLocaleTests(TestCase):
         )
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'value="Germany"')
+
+
+class AAQZendeskFormTests(TestCase):
+    def test_zendesk_form_renders_os_fields(self):
+        product = ProductFactory(title="Mozilla VPN", slug="mozilla-vpn", codename="vpn")
+        ProductSupportConfigFactory(
+            product=product,
+            zendesk_config=ZendeskConfigFactory(enable_os_field=True),
+            default_support_type=ProductSupportConfig.SUPPORT_TYPE_ZENDESK,
+        )
+        OSReleaseFactory(
+            family="linux", slug="ubuntu-24.04", name="Ubuntu 24.04 LTS", keywords="noble"
+        )
+        user = UserFactory()
+        self.client.login(username=user.username, password="testpass")
+
+        response = self.client.get(
+            reverse("questions.aaq_step3", locale="en-US", args=["mozilla-vpn"])
+        )
+
+        self.assertEqual(response.status_code, 200)
+        doc = pq(response.content)
+        group = doc("li.os-fields[data-os-fields]")
+        self.assertEqual(len(group), 1)
+        for part in (
+            "input[type=radio][name=os_family]",
+            "select#id_os_release",
+            "input#id_os_other",
+        ):
+            self.assertTrue(group(part), part)
+        self.assertEqual(len(group("[data-os-part][hidden]")), 0)
 
 
 class TestQuestionUpdates(TestCase):

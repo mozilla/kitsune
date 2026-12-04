@@ -421,6 +421,14 @@ class ZendeskClient:
             {"id": settings.ZENDESK_COUNTRY_FIELD_ID, "value": ticket_fields.get("country")},
         ]
 
+        if settings.ZENDESK_OS_DETAILS_FIELD_ID and ticket_fields.get("os_details"):
+            custom_fields.append(
+                {
+                    "id": settings.ZENDESK_OS_DETAILS_FIELD_ID,
+                    "value": ticket_fields["os_details"],
+                }
+            )
+
         if ticket_fields.get("update_channel"):
             custom_fields.append(
                 {
