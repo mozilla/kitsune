@@ -230,6 +230,32 @@ section.marky {
 }
 
 #media-modal {
+  // Search and dropdowns share a row, and stack when the popup is narrow.
+  .filter {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: p.$spacing-md;
+    margin-bottom: p.$spacing-md;
+  }
+
+  #gallery-modal-search {
+    flex: 1 1 260px;
+  }
+
+  // Each label sits above its dropdown.
+  .locale-filter,
+  .kb-filter {
+    display: flex;
+    flex: 1 1 260px;
+    flex-direction: column;
+    gap: p.$spacing-xs;
+
+    select {
+      max-width: none;
+    }
+  }
+
   div.placeholder {
     height: 65%;
     height: calc(100% - 225px);
@@ -245,46 +271,110 @@ section.marky {
     }
   }
 
+  // The images scroll; the height leaves room for the search row and the buttons.
   #media-list {
-    height: 80%;
-    height: calc(100% - 50px);
-    overflow: auto;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+    gap: p.$spacing-sm;
+    margin: 0 0 p.$spacing-lg;
+    padding: p.$spacing-xs;
+    max-height: max(136px, calc(84vh - 300px));
+    overflow-y: auto;
 
     li {
-      border: solid 1px var(--media-picker-item-border);
+      position: relative;
+      width: auto;
+      height: 120px;
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-md);
+      background: var(--color-shade-bg);
       cursor: pointer;
       list-style: none;
-      display: inline-block;
-      height: 120px;
-      overflow: hidden;
-      padding: 5px;
-      text-align: center;
-      vertical-align: top;
-      width: 120px;
 
       &:hover {
+        border-color: var(--media-picker-item-active-border);
         background: var(--media-picker-item-hover-bg);
-        border: solid 1px var(--media-picker-item-active-border);
       }
 
       &.selected {
+        border-color: var(--color-link);
+        outline: 2px solid var(--color-link);
         background: var(--media-picker-item-selected-bg);
-        border: solid 1px var(--media-picker-item-active-border);
       }
 
+      a {
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+      }
+
+      // Shrinks big images to fit the tile; never stretches small ones.
       img {
-        max-width: 120px;
-        max-height: 120px;
+        position: absolute;
+        inset: p.$spacing-sm;
+        width: calc(100% - #{p.$spacing-sm * 2});
+        max-width: none;
+        height: calc(100% - #{p.$spacing-sm * 2});
+        max-height: none;
+        object-fit: scale-down;
       }
     }
   }
 
-  .submit-button {
-    right: 0;
-  }
-
   .searchbox {
     margin-bottom: 40px;
+  }
+
+  #gallery-modal-search .searchbox {
+    margin-bottom: 0;
+  }
+
+  // With a KB dropdown, the search box gets its own row so long names fit.
+  .filter:has(.kb-filter) {
+    #gallery-modal-search {
+      flex-basis: 100%;
+    }
+
+    // The extra row comes out of the image area.
+    ~ .placeholder #media-list {
+      max-height: max(136px, calc(84vh - 392px));
+    }
+  }
+
+  // Phones: Insert fills the top row; the other two share the next row if they fit.
+  @media not all and #{p.$mq-md} {
+    .submit.align-end {
+      gap: p.$spacing-sm;
+      margin-bottom: 0;
+      max-width: 100%;
+
+      .sumo-button {
+        flex: 1 1 auto;
+        margin: 0;
+        white-space: nowrap;
+      }
+
+      .primary-button {
+        flex-basis: 100%;
+      }
+    }
+  }
+
+  // Small tablets: one row, laid out like desktop.
+  @media (min-width: 600px) and (max-width: 767px) {
+    .submit.align-end {
+      flex-direction: row-reverse;
+      justify-content: flex-start;
+      gap: p.$spacing-md;
+
+      .sumo-button {
+        flex: 0 1 auto;
+      }
+
+      .push-left {
+        margin-inline-end: auto;
+      }
+    }
   }
 }
 
