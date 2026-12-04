@@ -10,6 +10,8 @@ from kitsune.groups.tests import EnterpriseCompanyFactory
 from kitsune.products.models import (
     CuratedBlock,
     CuratedBlockItem,
+    OSFamily,
+    OSRelease,
     Platform,
     Product,
     ProductSupportConfig,
@@ -85,6 +87,18 @@ class PlatformFactory(factory.django.DjangoModelFactory):
     slug = factory.LazyAttribute(lambda o: slugify(o.name))
     visible = True
     display_order = factory.fuzzy.FuzzyInteger(10)
+
+
+class OSReleaseFactory(factory.django.DjangoModelFactory):
+    class Meta:
+        model = OSRelease
+
+    family = OSFamily.LINUX
+    slug = factory.Sequence(lambda n: f"os-release-{n}")
+    source = "test"
+    name = factory.Sequence(lambda n: f"Linux release {n}")
+    visible = True
+    display_order = factory.Sequence(lambda n: n)
 
 
 class ZendeskConfigFactory(factory.django.DjangoModelFactory):

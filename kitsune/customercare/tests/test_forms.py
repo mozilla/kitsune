@@ -1,11 +1,13 @@
 from unittest.mock import patch
 
+from django import forms
 from django.contrib.auth.models import AnonymousUser
 from django.utils import translation
 
 from kitsune.customercare.forms import ZendeskForm
 from kitsune.customercare.models import SupportTicket
 from kitsune.products.tests import (
+    OSReleaseFactory,
     ProductFactory,
     ProductSupportConfigFactory,
     SupportCoverageFactory,
@@ -266,7 +268,7 @@ class ZendeskFormTests(TestCase):
                 flags,
                 {
                     "category": "payments",
-                    "os": "mac",
+                    "os_family": "macos",
                     "update_channel": "esr",
                     "policy_distribution": "group_policy_admx",
                     "urgency": "critical",
@@ -313,6 +315,8 @@ class ZendeskFormTests(TestCase):
                     "urgency": "",
                     **submitted,
                 }
+                family = expected.pop("os_family", "")
+                expected["os"] = "mac" if family == "macos" else ""
                 self.assertEqual({field: getattr(ticket, field) for field in expected}, expected)
                 self.assertEqual(ticket.product, product)
                 self.assertEqual(ticket.user, owner)
@@ -323,38 +327,47 @@ class ZendeskFormTests(TestCase):
         self.vpn_zendesk.enable_os_field = True
         self.vpn_zendesk.enable_deployment_fields = True
         self.vpn_zendesk.enable_urgency_field = True
+        OSReleaseFactory(family="windows", slug="windows-11")
+        OSReleaseFactory(family="windows", slug="windows-10")
+        OSReleaseFactory(slug="ubuntu-24.04")
         required = {
             "update_channel": "esr",
             "policy_distribution": "policies_json",
             "urgency": "normal",
         }
-        for field, value, tag in (
-            ("os", "win64", "seg-platform-win64"),
-            ("os", "win_arm64", "seg-platform-win-arm64"),
-            ("os", "win32", "seg-platform-win32"),
-            ("os", "mac", "seg-platform-mac"),
-            ("os", "linux64", "seg-platform-linux64"),
-            ("os", "linux_arm64", "seg-platform-linux-arm64"),
-            ("os", "linux32", "seg-platform-linux32"),
-            ("os", "android", "seg-platform-android"),
-            ("os", "ios", "seg-platform-ios"),
-            ("update_channel", "esr", "seg-rel-esr"),
-            ("update_channel", "rapid_release", "seg-rel-rapid-release"),
-            ("update_channel", "full_release", "seg-rel-full-release"),
-            ("update_channel", "beta", "seg-rel-beta"),
-            ("update_channel", "other", "seg-rel-channel-other"),
-            ("policy_distribution", "firefox_admin_console", "seg-firefox-admin-console"),
-            ("policy_distribution", "group_policy_admx", "seg-policy-windows-gpo"),
-            ("policy_distribution", "windows_mdm", "seg-policy-windows-mdm"),
-            ("policy_distribution", "macos_config_profiles", "seg-policy-macos-config-profiles"),
-            ("policy_distribution", "policies_json", "seg-policy-json"),
-            ("policy_distribution", "autoconfig", "seg-policy-autoconfig"),
-            ("policy_distribution", "not_sure", "seg-policy-dist-other"),
-            ("urgency", "normal", "seg-sev3"),
-            ("urgency", "high", "seg-sev2"),
-            ("urgency", "critical", "seg-sev1"),
+        for data, code, tag in (
+            ({"os_release": "windows-11:x64"}, "win64", "seg-platform-win64"),
+            ({"os_release": "windows-11:arm64"}, "win_arm64", "seg-platform-win-arm64"),
+            ({"os_release": "windows-10:x86"}, "win32", "seg-platform-win32"),
+            ({"os_family": "macos"}, "mac", "seg-platform-mac"),
+            ({"os_release": "ubuntu-24.04:x64"}, "linux64", "seg-platform-linux64"),
+            ({"os_release": "ubuntu-24.04:arm64"}, "linux_arm64", "seg-platform-linux-arm64"),
+            ({"os_family": "android"}, "android", "seg-platform-android"),
+            ({"os_family": "ios"}, "ios", "seg-platform-ios"),
+            ({"os_family": "windows"}, "", "seg-platform-windows"),
+            ({"os_release": "ubuntu-24.04"}, "", "seg-platform-linux"),
+            ({"os_family": "other"}, "", "seg-platform-other"),
+            ({"update_channel": "esr"}, "", "seg-rel-esr"),
+            ({"update_channel": "rapid_release"}, "", "seg-rel-rapid-release"),
+            ({"update_channel": "full_release"}, "", "seg-rel-full-release"),
+            ({"update_channel": "beta"}, "", "seg-rel-beta"),
+            ({"update_channel": "other"}, "", "seg-rel-channel-other"),
+            ({"policy_distribution": "firefox_admin_console"}, "", "seg-firefox-admin-console"),
+            ({"policy_distribution": "group_policy_admx"}, "", "seg-policy-windows-gpo"),
+            ({"policy_distribution": "windows_mdm"}, "", "seg-policy-windows-mdm"),
+            (
+                {"policy_distribution": "macos_config_profiles"},
+                "",
+                "seg-policy-macos-config-profiles",
+            ),
+            ({"policy_distribution": "policies_json"}, "", "seg-policy-json"),
+            ({"policy_distribution": "autoconfig"}, "", "seg-policy-autoconfig"),
+            ({"policy_distribution": "not_sure"}, "", "seg-policy-dist-other"),
+            ({"urgency": "normal"}, "", "seg-sev3"),
+            ({"urgency": "high"}, "", "seg-sev2"),
+            ({"urgency": "critical"}, "", "seg-sev1"),
         ):
-            with self.subTest(field=field, value=value):
+            with self.subTest(data=data):
                 form = ZendeskForm(
                     data={
                         "email": "test@example.com",
@@ -362,14 +375,181 @@ class ZendeskFormTests(TestCase):
                         "subject": "Test subject",
                         "description": "Test description",
                         **required,
-                        field: value,
+                        **data,
                     },
                     product=self.vpn_product,
                     zendesk_config=self.vpn_zendesk,
                     user=self.user,
                 )
                 self.assertTrue(form.is_valid(), form.errors)
-                self.assertIn(tag, form.send(self.user).zendesk_tags)
+                ticket = form.send(self.user)
+                self.assertEqual(ticket.os, code)
+                self.assertIn(tag, ticket.zendesk_tags)
+                platform_tags = [t for t in ticket.zendesk_tags if t.startswith("seg-platform-")]
+                self.assertEqual(platform_tags, [tag] if tag.startswith("seg-platform-") else [])
+
+    @patch("kitsune.customercare.tasks.zendesk_submission_classifier.delay")
+    def test_os_details_are_stored_as_submitted(self, mock_task):
+        self.vpn_zendesk.enable_os_field = True
+        ubuntu = OSReleaseFactory(slug="ubuntu-24.04", name="Ubuntu 24.04 LTS")
+        windows = OSReleaseFactory(family="windows", slug="windows-11", name="Windows 11")
+        for data, expected in (
+            (
+                {"os_family": "linux", "os_release": "ubuntu-24.04:arm64"},
+                {
+                    "family": "linux",
+                    "release": "ubuntu-24.04",
+                    "release_label": "Ubuntu 24.04 LTS",
+                    "architecture": "arm64",
+                },
+            ),
+            (
+                {"os_family": "linux", "os_release": "other", "os_other": " Slackware 15 "},
+                {"family": "linux", "release": "other", "other": "Slackware 15"},
+            ),
+            (
+                {"os_family": "linux", "os_other": "Slackware 15"},
+                {"family": "linux", "release": "other", "other": "Slackware 15"},
+            ),
+            (
+                {"os_family": "other", "os_other": "FreeBSD 14.1"},
+                {"family": "other", "other": "FreeBSD 14.1"},
+            ),
+            (
+                {"os_release": "ubuntu-24.04"},
+                {
+                    "family": "linux",
+                    "release": "ubuntu-24.04",
+                    "release_label": "Ubuntu 24.04 LTS",
+                },
+            ),
+            (
+                {"os_family": "windows", "os_release": "windows-11", "os_other": "x"},
+                {"family": "windows", "release": "windows-11", "release_label": "Windows 11"},
+            ),
+            (
+                {"os_family": "android", "os_release": "other", "os_other": "x"},
+                {"family": "android"},
+            ),
+            (
+                {"os_release": "other", "os_other": "FreeBSD 14.1"},
+                {"family": "other", "other": "FreeBSD 14.1"},
+            ),
+            ({}, {}),
+        ):
+            with self.subTest(data=data):
+                form = ZendeskForm(
+                    {
+                        "category": "payments",
+                        "subject": "Test subject",
+                        "description": "Test description",
+                        **data,
+                    },
+                    product=self.vpn_product,
+                    zendesk_config=self.vpn_zendesk,
+                    user=self.user,
+                )
+                self.assertTrue(form.is_valid(), form.errors)
+                ticket = form.send(self.user)
+                ticket.refresh_from_db()
+                self.assertEqual(ticket.os_details, expected)
+                if not expected:
+                    self.assertEqual(ticket.os, "")
+
+        ubuntu.delete()
+        windows.delete()
+        form = ZendeskForm(
+            {
+                "category": "payments",
+                "subject": "Test subject",
+                "description": "Test description",
+                "os_family": "linux",
+                "os_release": "other",
+                "os_other": "Debian 13",
+            },
+            product=self.vpn_product,
+            zendesk_config=self.vpn_zendesk,
+            user=self.user,
+        )
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertEqual(
+            form.send(self.user).os_details,
+            {"family": "linux", "release": "other", "other": "Debian 13"},
+        )
+
+    def test_release_must_belong_to_the_chosen_family(self):
+        self.vpn_zendesk.enable_os_field = True
+        OSReleaseFactory(slug="ubuntu-24.04")
+        OSReleaseFactory(slug="debian-9", visible=False)
+        for family, release in (
+            ("windows", "ubuntu-24.04"),
+            ("windows", "ubuntu-24.04:arm64"),
+            ("ios", "ubuntu-24.04"),
+            ("windows", "debian-9"),
+            ("windows", "unknown"),
+        ):
+            with self.subTest(family=family, release=release):
+                form = ZendeskForm(
+                    {
+                        "category": "payments",
+                        "subject": "Test subject",
+                        "description": "Test description",
+                        "os_family": family,
+                        "os_release": release,
+                    },
+                    product=self.vpn_product,
+                    zendesk_config=self.vpn_zendesk,
+                    user=self.user,
+                )
+                self.assertFalse(form.is_valid())
+                self.assertEqual(set(form.errors), {"os_release"})
+
+    def test_release_choices_are_the_visible_catalog(self):
+        def release_values(form):
+            return [
+                choice
+                for value, label in form.fields["os_release"].choices
+                for choice in (
+                    [key for key, _ in label] if isinstance(label, (list, tuple)) else [value]
+                )
+            ]
+
+        self.vpn_zendesk.enable_os_field = True
+        OSReleaseFactory(slug="ubuntu-24.04", keywords="noble", display_order=2)
+        OSReleaseFactory(slug="debian-9", visible=False)
+        form = ZendeskForm(
+            product=self.vpn_product, zendesk_config=self.vpn_zendesk, user=self.user
+        )
+        self.assertEqual(
+            release_values(form),
+            ["", "ubuntu-24.04", "ubuntu-24.04:x64", "ubuntu-24.04:arm64", "other"],
+        )
+        rendered = str(form["os_release"])
+        self.assertIn('data-family="linux"', rendered)
+        self.assertIn('data-keywords="noble"', rendered)
+        self.assertIn('data-keywords="noble aarch64"', rendered)
+        self.assertIn('<optgroup label="Linux">', rendered)
+
+        OSReleaseFactory(family="windows", slug="windows-11", display_order=0)
+        OSReleaseFactory(family="windows", slug="windows-10", name="Windows 10", display_order=3)
+        OSReleaseFactory(family="macos", slug="macos-15", display_order=4)
+        OSReleaseFactory(slug="debian-13", display_order=1)
+        form = ZendeskForm(
+            product=self.vpn_product, zendesk_config=self.vpn_zendesk, user=self.user
+        )
+        self.assertEqual(
+            release_values(form),
+            [
+                "",
+                *("windows-11", "windows-11:x64", "windows-11:arm64"),
+                *("windows-10", "windows-10:x64", "windows-10:arm64", "windows-10:x86"),
+                "macos-15",
+                *("debian-13", "debian-13:x64", "debian-13:arm64"),
+                *("ubuntu-24.04", "ubuntu-24.04:x64", "ubuntu-24.04:arm64"),
+                "other",
+            ],
+        )
+        self.assertIn(">Windows 10 x86</option>", str(form["os_release"]))
 
     @patch("kitsune.customercare.tasks.zendesk_submission_classifier.delay")
     def test_send_with_no_category_selected(self, mock_task):
@@ -434,11 +614,13 @@ class ZendeskFormTests(TestCase):
                     self.assertIn("valid email address", str(form.errors["email"]))
 
     def test_config_flags_show_their_fields(self):
-        for field, flag in (
-            ("os", "enable_os_field"),
-            ("update_channel", "enable_deployment_fields"),
-            ("policy_distribution", "enable_deployment_fields"),
-            ("urgency", "enable_urgency_field"),
+        for field, flag, widget_type in (
+            ("os_family", "enable_os_field", forms.RadioSelect),
+            ("os_release", "enable_os_field", forms.Select),
+            ("os_other", "enable_os_field", forms.TextInput),
+            ("update_channel", "enable_deployment_fields", forms.Select),
+            ("policy_distribution", "enable_deployment_fields", forms.Select),
+            ("urgency", "enable_urgency_field", forms.Select),
         ):
             for enabled in (False, True):
                 with self.subTest(field=field, enabled=enabled):
@@ -449,10 +631,12 @@ class ZendeskFormTests(TestCase):
 
                     widget = form.fields[field].widget
                     if enabled:
-                        self.assertEqual(widget.__class__.__name__, "Select")
-                        self.assertEqual(widget.choices, form.fields[field].choices)
+                        self.assertIsInstance(widget, widget_type)
+                        if isinstance(widget, forms.Select):
+                            self.assertEqual(widget.choices, form.fields[field].choices)
                     else:
-                        self.assertEqual(widget.__class__.__name__, "HiddenInput")
+                        self.assertIsInstance(widget, forms.HiddenInput)
+                    self.assertEqual(form.fields[field].disabled, not enabled)
 
         urgency_values = [value for value, _ in form.fields["urgency"].choices if value]
         self.assertEqual(urgency_values, ["critical", "high", "normal"])
@@ -462,21 +646,21 @@ class ZendeskFormTests(TestCase):
         coverage = SupportCoverageFactory(
             product=self.vpn_product, zendesk_config=self.vpn_zendesk
         )
-        for form_coverage, value, valid in (
+        for form_coverage, family, valid in (
             (None, "android", True),
             (None, "ios", True),
             (coverage, "android", False),
             (coverage, "ios", False),
-            (coverage, "linux64", True),
+            (coverage, "linux", True),
         ):
-            with self.subTest(enterprise=bool(form_coverage), os=value):
+            with self.subTest(enterprise=bool(form_coverage), os_family=family):
                 form = ZendeskForm(
                     {
                         "email": self.user.email,
                         "category": "vpn-connection-issues",
                         "subject": "Connection trouble",
                         "description": "Cannot connect",
-                        "os": value,
+                        "os_family": family,
                     },
                     product=self.vpn_product,
                     zendesk_config=self.vpn_zendesk,
@@ -485,7 +669,7 @@ class ZendeskFormTests(TestCase):
                 )
                 self.assertEqual(form.is_valid(), valid)
                 if not valid:
-                    self.assertEqual(set(form.errors), {"os"})
+                    self.assertEqual(set(form.errors), {"os_family"})
 
     def test_config_controls_required_fields_and_rejects_other_configs_topics(self):
         self.relay_zendesk.enable_os_field = True
@@ -512,7 +696,7 @@ class ZendeskFormTests(TestCase):
 
         data.update(
             category="None",
-            os="None",
+            os_family="None",
             urgency="normal",
             update_channel="esr",
             policy_distribution="policies_json",
@@ -521,9 +705,9 @@ class ZendeskFormTests(TestCase):
             data, product=self.vpn_product, zendesk_config=self.relay_zendesk, user=self.user
         )
         self.assertFalse(relay_form.is_valid())
-        self.assertEqual(set(relay_form.errors), {"category", "os"})
+        self.assertEqual(set(relay_form.errors), {"category", "os_family"})
 
-        data.update(category="relay-email-forwarding", os="win64")
+        data.update(category="relay-email-forwarding", os_family="windows")
         relay_form = ZendeskForm(
             data, product=self.vpn_product, zendesk_config=self.relay_zendesk, user=self.user
         )
@@ -562,14 +746,19 @@ class ZendeskFormTests(TestCase):
         )
 
     def test_text_fields_must_fit_the_saved_ticket(self):
-        for field in ("subject", "country"):
+        self.vpn_zendesk.enable_os_field = True
+        for field, max_length in (
+            ("subject", 255),
+            ("country", 255),
+            ("os_other", 100),
+        ):
             with self.subTest(field=field):
                 form = ZendeskForm(
                     {
                         "category": "vpn-connection-issues",
                         "subject": "Connection trouble",
                         "description": "Cannot connect",
-                        field: "x" * 256,
+                        field: "x" * (max_length + 1),
                     },
                     product=self.vpn_product,
                     zendesk_config=self.vpn_zendesk,
@@ -613,7 +802,9 @@ class ZendeskFormTests(TestCase):
                         "category": "vpn-connection-issues",
                         "subject": "Connection trouble",
                         "description": "Cannot connect",
-                        "os": "win64",
+                        "os_family": "windows",
+                        "os_release": "invalid-choice",
+                        "os_other": "x" * 101,
                         "urgency": value,
                         "update_channel": "esr",
                         "policy_distribution": "policies_json",
@@ -626,4 +817,5 @@ class ZendeskFormTests(TestCase):
                 ticket = form.send(self.user)
                 for field in ("os", "urgency", "update_channel", "policy_distribution"):
                     self.assertEqual(getattr(ticket, field), "")
+                self.assertEqual(ticket.os_details, {})
                 self.assertFalse(any(tag.startswith("seg-") for tag in ticket.zendesk_tags))
