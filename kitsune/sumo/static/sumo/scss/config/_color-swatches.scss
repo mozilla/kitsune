@@ -17,7 +17,7 @@
 // Components read semantic tokens only. Outside `config/`, stylelint rejects hex and
 // named colors, `rgb()` and `hsl()`, raw palette variables such as
 // `var(--color-blue-06)`, and `color()`, except in the files exempted in
-// `.stylelintrc`. See the Theming section of `docs/frontend.md`.
+// `.stylelintrc.mjs`. See the Theming section of `docs/frontend.md`.
 //
 // The first sections below list the semantic color tokens. A swatch shows the token's
 // light value and its description gives the dark value. The palette ramps follow.

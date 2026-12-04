@@ -213,7 +213,7 @@ In short, the guard rejects these in every other file:
 
 * hex and named colors, and the color functions (`rgb()`, `hsl()`, `oklch()`, `color-mix()`, `light-dark()` and the rest);
 * palette properties: `var(--color-<name>-<step>)` and `--color-white`, `-black` and `-lavender`.
-Don't name a semantic token `--color-<word>-<digits>`, and add a new single-value palette entry's name to that pattern in `.stylelintrc`;
+Don't name a semantic token `--color-<word>-<digits>`, and add a new single-value palette entry's name to that pattern in `.stylelintrc.mjs`;
 * Sass palette access (`c.color(…)`, `$color-*`, `$colors`) and Protocol's color-bearing variables, such as `$link-color` and `$field-border`;
 * a `var()` fallback that isn't another `var()`, a keyword, a number, a percentage or a length;
 * `[data-theme]` selectors.
