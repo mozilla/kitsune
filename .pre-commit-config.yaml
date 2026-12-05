@@ -57,7 +57,7 @@ repos:
     hooks:
       - id: mypy
         additional_dependencies:
-          - boto3-stubs==1.44.13
+          - boto3-stubs==1.44.16
           - types-redis==4.6.0.20241004
           - types-requests==2.33.0.20261030
           - types-python-dateutil==2.9.0.20261122
@@ -82,7 +82,7 @@ repos:
         language_version: "22.23.3"
         files: "^(kitsune/sumo/static/sumo/scss/|svelte/).*\\.(scss|svelte)$"
         additional_dependencies:
-          - stylelint@18.1.0
+          - stylelint@18.2.0
           - stylelint-config-recommended-scss@18.0.0
           - stylelint-order@9.0.0
           - "@stylistic/stylelint-plugin@6.0.1"
