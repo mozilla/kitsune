@@ -2008,7 +2008,7 @@ dev = [
     { name = "pytest-rerunfailures", specifier = "~=16.4" },
     { name = "pytest-xdist", specifier = ">=3.6.1,<4" },
     { name = "q", specifier = "~=2.7" },
-    { name = "rope", specifier = ">=1.15.0,<2" },
+    { name = "rope", specifier = ">=1.16.0,<2" },
     { name = "ruff", specifier = ">=0.17.6,<1" },
     { name = "tabulate", specifier = ">=0.10.0,<0.11" },
     { name = "tblib", specifier = ">=3,<4" },
@@ -3536,14 +3536,14 @@ wheels = [
 
 [[package]]
 name = "rope"
-version = "1.15.0"
+version = "1.16.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pytoolconfig", extra = ["global"] },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/3d/6e/1dcdea174f5e704bd94a2dfba3445d53c8bc416360c9e3d805807584c9a7/rope-1.15.0.tar.gz", hash = "sha256:a9e82c9f5ca5a1054387c22fdf6c9de9e948af556138bda57d4da81d3378793a", size = 303258, upload-time = "2026-09-26T14:29:53.538Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/98/29/956c22a4d5116520e31df777e9ba2e92f30cdd5584482a6fd69051c3fd8a/rope-1.16.0.tar.gz", hash = "sha256:396896fe82f58c0f3af8e886461be77e65746e4365bcc0cfcfe25a7c007158a2", size = 311527, upload-time = "2026-11-28T17:18:20.829Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/53/c8/143c8eda4f075a6c3ff343c19c8d3c98d7fc07fc54ec4953ef9c39674fd3/rope-1.15.0-py3-none-any.whl", hash = "sha256:1445f5c6eb3c2c6eda9f9532ed02513a09c1694bfee4a9291f7a86a990ac44a1", size = 209396, upload-time = "2026-09-26T14:29:50.358Z" },
+    { url = "https://files.pythonhosted.org/packages/5d/fe/08acb6e60f9e70ba89efde702a5d3a5ebedd74a119b81ce85b63b3d6af41/rope-1.16.0-py3-none-any.whl", hash = "sha256:b4345d9cd7726ca98615b3310daca411552b5b5f79a65f53eee98e31ca3c3f86", size = 209233, upload-time = "2026-11-28T17:18:19.45Z" },
 ]
 
 [[package]]
