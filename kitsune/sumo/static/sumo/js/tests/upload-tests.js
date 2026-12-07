@@ -29,7 +29,8 @@ function setupUploadForm() {
   document.body.innerHTML = `
     <form>
       <input type="hidden" name="csrfmiddlewaretoken" value="tok">
-      <div class="attachments-upload" data-post-url="/upload">
+      <div class="attachments-upload" data-post-url="/upload"
+           data-delete-label="Delete this image">
         <div class="upload-progress"></div>
         <div class="add-attachment"></div>
         <div class="adding-attachment"></div>
@@ -72,6 +73,10 @@ describe("upload (async file upload)", () => {
     await tick();
 
     expect(document.querySelector(".attachment")).to.not.equal(null);
+    // Touch and screen-reader users need a named delete button, not a bare "×".
+    const del = document.querySelector(".attachment input.delete");
+    expect(del.getAttribute("aria-label")).to.equal("Delete this image");
+    expect(del.title).to.equal("Delete this image");
   });
 
   it("preserves the rest of the form's fields when an upload completes", async () => {
