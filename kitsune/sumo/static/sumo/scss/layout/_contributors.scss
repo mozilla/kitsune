@@ -42,6 +42,15 @@
   }
 }
 
+// Fills the spot where the images would be.
+.media-list-empty {
+  margin: p.$spacing-lg 0;
+  padding: p.$spacing-xl p.$spacing-md;
+  border: 2px dashed var(--field-border-color-default);
+  border-radius: var(--global-radius);
+  text-align: center;
+}
+
 .media-search {
   margin-top: p.$spacing-xl;
   margin-bottom: p.$spacing-xl;
