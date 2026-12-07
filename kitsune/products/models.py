@@ -493,6 +493,46 @@ class Platform(ModelBase):
         return "{}".format(self.name)
 
 
+class OSFamily(models.TextChoices):
+    WINDOWS = "windows", _lazy("Windows")
+    MACOS = "macos", _lazy("macOS")
+    LINUX = "linux", _lazy("Linux")
+    ANDROID = "android", _lazy("Android")
+    IOS = "ios", _lazy("iOS")
+    # L10n: "Other" means an operating system not listed.
+    OTHER = "other", _lazy("Other")
+
+
+# Architecture names are technical identifiers, shown untranslated like release names.
+class OSArchitecture(models.TextChoices):
+    X64 = "x64", "x64"
+    ARM64 = "arm64", "ARM64"
+    X86 = "x86", "x86"
+
+
+class OSReleaseQuerySet(models.QuerySet):
+    def visible(self):
+        return self.filter(visible=True)
+
+
+class OSRelease(ModelBase):
+    family = models.CharField(max_length=20, choices=OSFamily.choices)
+    slug = models.CharField(max_length=60, unique=True)
+    source = models.CharField(max_length=40)
+    name = models.CharField(max_length=100)
+    keywords = models.CharField(max_length=255, blank=True)
+    display_order = models.IntegerField()
+    visible = models.BooleanField(default=False)
+
+    objects = OSReleaseQuerySet.as_manager()
+
+    class Meta:
+        ordering = ["display_order"]
+
+    def __str__(self):
+        return self.name
+
+
 class ProductSupportConfig(ModelBase):
     """Configuration for product support routing (forums and/or Zendesk).
 

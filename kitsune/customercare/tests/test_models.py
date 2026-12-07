@@ -462,3 +462,27 @@ class SupportTicketQuerySetTests(TestCase):
             self._ids(SupportTicket.objects.solved()),
             {self.live_solved.id, self.closed.id},
         )
+
+
+class OSDetailsTextTests(TestCase):
+    def test_os_details_text(self):
+        for details, expected in (
+            (
+                {
+                    "family": "linux",
+                    "release": "ubuntu-24.04",
+                    "release_label": "Ubuntu 24.04 LTS",
+                    "architecture": "arm64",
+                },
+                "Ubuntu 24.04 LTS, ARM64",
+            ),
+            (
+                {"family": "linux", "release": "other", "other": "Slackware 15"},
+                "Linux: Slackware 15",
+            ),
+            ({"family": "other", "other": "Free\nBSD  14"}, "Other: Free BSD 14"),
+            ({"family": "windows", "architecture": "x64"}, "Windows, x64"),
+            ({}, ""),
+        ):
+            with self.subTest(details=details):
+                self.assertEqual(SupportTicket(os_details=details).os_details_text(), expected)

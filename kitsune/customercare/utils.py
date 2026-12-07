@@ -6,7 +6,7 @@ from django.conf import settings
 from django.contrib.auth.models import User
 from django.core.exceptions import ImproperlyConfigured
 from django.db import transaction
-from django.utils import timezone
+from django.utils import timezone, translation
 from django.utils.dateparse import parse_datetime
 from zenpy.lib.exception import APIException, RecordNotFoundException
 
@@ -294,12 +294,15 @@ def send_support_ticket_to_zendesk(submission: SupportTicket) -> bool:
 
     try:
         context = submission.context
+        with translation.override(settings.LANGUAGE_CODE):
+            os_details = submission.os_details_text()
         ticket_fields = {
             "subject": submission.subject,
             "description": submission.description,
             "category": submission.category,
             "email": submission.email,
             "os": submission.os,
+            "os_details": os_details,
             "country": submission.country,
             "update_channel": submission.update_channel,
             "policy_distribution": submission.policy_distribution,
