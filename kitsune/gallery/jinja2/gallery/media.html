@@ -1,10 +1,11 @@
 {% extends "base.html" %}
+{% from "includes/common_macros.html" import for_contributors_sidebar %}
 {% if not title %}
   {% set title = _('{title} | Image Gallery')|f(title=media.title) %}
 {% endif %}
 {% set scripts = ('wiki',) %}
 {% if not crumbs %}
-  {% set crumbs = [(url('gallery.gallery'), _('Image Gallery')),
+  {% set crumbs = [(gallery_url, _('Image Gallery')),
                    (None, media.title)] %}
 {% endif %}
 {% set delete_this = _('Delete this image') %}
@@ -12,11 +13,19 @@
 
 {% set meta = [('robots', 'noindex')] %}
 
+{% block side_top %}
+  <nav id="doc-tools">
+    <ul class="sidebar-nav sidebar-folding">
+      {{ for_contributors_sidebar(user, settings.WIKI_DEFAULT_LANGUAGE, menu="contributor-tools", locale=request.LANGUAGE_CODE, is_collapsible=True, active="gallery.home") }}
+    </ul>
+  </nav>
+{% endblock %}
+
 {% block content %}
   <div id="media-object" class="sumo-page-content main">
     {% if user.is_authenticated %}
     <p>
-      <a id="btn-upload" class="sumo-button primary-button btn btn-submit" href="{{ url('gallery.gallery')|urlparams(hash='upload') }}">{{ _('Upload') }}</a>
+      <a id="btn-upload" class="sumo-button primary-button btn btn-submit" href="{{ gallery_url|urlparams(hash='upload') }}">{{ _('Upload') }}</a>
       <br>
     </p>
     {% endif %}
@@ -47,6 +56,13 @@
           <li class="created">{{ _('Uploaded {date}')|fe(date=datetimeformat(media.created, format='datetime')) }}</li>
           <li class="locale">{{ settings.LANGUAGES_DICT[media.locale.lower()] }}</li>
         </ul>
+        <p class="audience">
+          {% if media.is_private %}
+            {{ _('Visible to readers of {name}')|f(name=media.audience.name) }}
+          {% else %}
+            {{ _('Visible to everyone') }}
+          {% endif %}
+        </p>
       </div>
       <div id="media-view">
         <img src="{{ media.file.url }}" alt="{{ media.title }}" />
@@ -56,19 +72,7 @@
       <div class="description">{{ media.description|wiki_to_html_questions }}</div>
 
       <h2 class="sumo-page-subheading">{{ _('Articles') }}</h2>
-      {% set documents = media.documents(request.user) %}
-      <div class="documents">
-        {% if documents %}
-          <p>{{ _('The following articles include this image:') }}</p>
-          <ul>
-            {% for doc in documents %}
-              <li><a href="{{ doc.get_absolute_url() }}">{{ doc.title }}</a></li>
-            {% endfor %}
-          </ul>
-        {% else %}
-          <p>{{ _('This image is not included in any articles.') }}</p>
-        {% endif %}
-      </div>
+      {% include 'gallery/includes/media_documents.html' %}
     </div>
     <div class="submit">
       <form id="media-actions" action="{{ url('gallery.delete_media', media.pk) }}" method="GET">

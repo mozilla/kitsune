@@ -1,0 +1,14 @@
+{# Only the articles the viewer can read. Hidden ones aren't counted. #}
+{% set documents = media.documents(request.user) %}
+<div class="documents">
+  {% if documents %}
+    <p>{{ _('The following articles include this image:') }}</p>
+    <ul>
+      {% for doc in documents %}
+        <li><a href="{{ doc.get_absolute_url() }}">{{ doc.title }}</a></li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p>{{ _('This image is not included in any articles.') }}</p>
+  {% endif %}
+</div>
