@@ -66,9 +66,12 @@
 @use 'protocol/css/templates/card-layout';
 @use 'protocol/css/templates/main-with-sidebar';
 
-// Override Protocol components that hardcode Inter via the font-base mixin.
-// We use Mozilla Text for all body/UI text.
+// Override Protocol components that hardcode a font: Inter via the font-base mixin,
+// or Mozilla Text in the footer. The body font is set per locale in _theme.scss.
 .mzp-c-card .mzp-c-card-tag,
+.mzp-c-footer,
+.mzp-c-footer-heading,
+.mzp-c-footer-heading button,
 .mzp-c-menu-category .mzp-c-menu-title,
 .mzp-c-menu h4,
 .mzp-c-menu h5,

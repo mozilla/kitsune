@@ -1,0 +1,53 @@
+// Newer builds of the Mozilla brand fonts. They have more accented Latin letters
+// (ř, ő, ğ, ș and so on) than the files Protocol ships.
+
+// The files are from the fonts/webfonts folder of these release zips:
+//   Mozilla Text      https://github.com/mozilla/mozilla-text-type/releases/tag/v1.00
+//   Mozilla Headline  https://github.com/mozilla/mozilla-headline-type/releases/tag/v1.01
+// We added Ext to the file names so they stand out in devtools. The contents are unchanged.
+
+// The releases have no italic files, so the browser slants the upright font for italic text.
+// The fonts get their own names so the other locales keep Protocol's real italics.
+// The locales that use them are listed in _theme.scss.
+
+// Once Protocol ships fonts with these letters, delete this file and sumo/fonts/mozilla-ext.
+
+@font-face {
+  font-display: swap;
+  font-family: 'Mozilla Text Ext';
+  font-style: normal;
+  font-weight: normal;
+  src: url('sumo/fonts/mozilla-ext/mozilla-text/MozillaTextExt-Regular.woff2') format('woff2');
+}
+
+@font-face {
+  font-display: swap;
+  font-family: 'Mozilla Text Ext';
+  font-style: normal;
+  font-weight: 600;
+  src: url('sumo/fonts/mozilla-ext/mozilla-text/MozillaTextExt-SemiBold.woff2') format('woff2');
+}
+
+@font-face {
+  font-display: swap;
+  font-family: 'Mozilla Text Ext';
+  font-style: normal;
+  font-weight: bold;
+  src: url('sumo/fonts/mozilla-ext/mozilla-text/MozillaTextExt-Bold.woff2') format('woff2');
+}
+
+@font-face {
+  font-display: swap;
+  font-family: 'Mozilla Headline Ext';
+  font-style: normal;
+  font-weight: normal;
+  src: url('sumo/fonts/mozilla-ext/mozilla-headline/MozillaHeadlineExt-Regular.woff2') format('woff2');
+}
+
+@font-face {
+  font-display: swap;
+  font-family: 'Mozilla Headline Ext';
+  font-style: normal;
+  font-weight: 600;
+  src: url('sumo/fonts/mozilla-ext/mozilla-headline/MozillaHeadlineExt-SemiBold.woff2') format('woff2');
+}
