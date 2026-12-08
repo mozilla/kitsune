@@ -167,12 +167,39 @@ def build_url_policy(allowed_attributes: Mapping[str, Collection[str]]) -> UrlPo
     return UrlPolicy(default_handling="allow", allow_rules=rules)
 
 
+def _build_class_filter(allowed: Collection[str]):
+    """Build an `EditAttrs` callback that drops class names not in *allowed*.
+
+    Example, with `allowed={"wiki-image"}`:
+        Input: `<img class="wiki-image mzp-c-modal">`
+        Output: `<img class="wiki-image">`
+
+    A `class` attribute left with no names is removed. Names must match
+    exactly, including case.
+    """
+
+    def filter_classes(element):
+        if "class" not in element.attrs:
+            return None
+        names = (element.attrs["class"] or "").split()
+        kept = [name for name in names if name in allowed]
+        attrs = dict(element.attrs)
+        if kept:
+            attrs["class"] = " ".join(kept)
+        else:
+            del attrs["class"]
+        return attrs
+
+    return filter_classes
+
+
 def clean(
     html: str,
     tags: Collection[str] = (),
     attributes: Mapping[str, Collection[str]] | None = None,
     css_properties: Collection[str] | None = None,
     strip: bool = True,
+    classes: Collection[str] | None = None,
 ) -> str:
     """Sanitize HTML, keeping only the specified tags and attributes.
 
@@ -195,6 +222,10 @@ def clean(
             to only these properties.
         strip: How to handle disallowed tags. `True` removes them
             (keeping content), `False` escapes them as visible text.
+        classes: Optional set of allowed class names. When provided,
+            every `class` attribute is cut down to these names. `None`
+            (the default) leaves class values alone. The `class`
+            attribute itself must still be allowed by *attributes*.
     """
     attrs_dict = dict(attributes) if attributes else {}
 
@@ -214,7 +245,14 @@ def clean(
         # escaping comments instead of dropping them. Strip them before sanitizing.
         html = re.sub(r"<!--.*?-->", "", html, flags=re.DOTALL)
 
-    return JustHTML(html, fragment=True, policy=policy).to_html(pretty=False)
+    # justhtml runs these edits first and then applies the policy.
+    transforms = None
+    if classes is not None:
+        transforms = [EditAttrs("*", _build_class_filter(frozenset(classes)))]
+
+    return JustHTML(html, fragment=True, policy=policy, transforms=transforms).to_html(
+        pretty=False
+    )
 
 
 def linkify(text: str, nofollow: bool = False) -> str:

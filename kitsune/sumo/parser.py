@@ -42,6 +42,23 @@ ALLOWED_ATTRIBUTES = {
     "h5": ["id"],
     "h6": ["id"],
 }
+# Classes the wiki hooks write into user content. KB articles skip this filter.
+WIKI_HOOK_CLASSES = frozenset(
+    [
+        "align-center",
+        "align-left",
+        "align-none",
+        "align-right",
+        "btn",
+        "btn-submit",
+        "caption",
+        "frameless",
+        "img",
+        "img-inner",
+        "new",
+        "wiki-image",
+    ]
+)
 ALLOWED_STYLES = ["vertical-align"]
 IMAGE_PARAMS = ["alt", "align", "caption", "valign", "frame", "page", "link", "width", "height"]
 IMAGE_PARAM_VALUES = {
@@ -58,7 +75,12 @@ ALLOWED_UI_COMPONENTS = frozenset(["device_migration_wizard", "details_start", "
 
 
 def wiki_to_html(
-    wiki_markup, locale=settings.WIKI_DEFAULT_LANGUAGE, nofollow=True, tags=None, attributes=None
+    wiki_markup,
+    locale=settings.WIKI_DEFAULT_LANGUAGE,
+    nofollow=True,
+    tags=None,
+    attributes=None,
+    classes=None,
 ):
     """Wiki Markup -> HTML"""
     return WikiParser().parse(
@@ -68,6 +90,7 @@ def wiki_to_html(
         nofollow=nofollow,
         tags=tags,
         attributes=attributes,
+        classes=classes,
     )
 
 
@@ -247,6 +270,7 @@ class WikiParser(Parser):
         nofollow=False,
         youtube_embeds=True,
         ui_component_embeds=True,
+        classes=None,
         **kwargs,
     ):
         """Given wiki markup, return HTML.
@@ -274,8 +298,10 @@ class WikiParser(Parser):
             placeholders with their HTML? This exists so that subclasses
             can skip embedding here and do it on their own at the end
             of parsing.
+        :arg classes: the allowed class names, or None to allow any
         """
         self.locale = locale
+        self.classes = classes
 
         @email_utils.safe_translation
         def _parse(locale):
@@ -310,7 +336,12 @@ class WikiParser(Parser):
         """Override wikimarkup.parser.Parser's bleach method to use justhtml instead."""
         text = linkify(text, nofollow=nofollow)
         return clean(
-            text, tags=self.tags, attributes=attributes, css_properties=styles, strip=False
+            text,
+            tags=self.tags,
+            attributes=attributes,
+            css_properties=styles,
+            strip=False,
+            classes=self.classes,
         )
 
     def _abbr_tag_hook(self, parser, body, attributes):

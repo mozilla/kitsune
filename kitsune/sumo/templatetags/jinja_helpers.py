@@ -27,7 +27,7 @@ from django_jinja import library
 from markupsafe import Markup, escape
 
 from kitsune.sumo import parser, sanitize
-from kitsune.sumo.parser import BASE_ALLOWED_ATTRIBUTES
+from kitsune.sumo.parser import BASE_ALLOWED_ATTRIBUTES, WIKI_HOOK_CLASSES
 from kitsune.sumo.sanitize import RESTRICTED_HTML_ATTRIBUTES, RESTRICTED_HTML_TAGS, clean
 from kitsune.sumo.urlresolvers import reverse
 from kitsune.sumo.utils import (
@@ -123,14 +123,24 @@ def urlparams(url_, hash=None, query_dict=None, **query):
 
 @library.filter
 def wiki_to_html(
-    wiki_markup, locale=settings.WIKI_DEFAULT_LANGUAGE, nofollow=True, tags=None, attributes=None
+    wiki_markup,
+    locale=settings.WIKI_DEFAULT_LANGUAGE,
+    nofollow=True,
+    tags=None,
+    attributes=None,
+    classes=None,
 ):
     """Wiki Markup -> HTML Markup object"""
     if not wiki_markup:
         return ""
     return Markup(
         parser.wiki_to_html(
-            wiki_markup, locale=locale, nofollow=nofollow, tags=tags, attributes=attributes
+            wiki_markup,
+            locale=locale,
+            nofollow=nofollow,
+            tags=tags,
+            attributes=attributes,
+            classes=classes,
         )
     )
 
@@ -138,7 +148,12 @@ def wiki_to_html(
 @library.filter
 def wiki_to_html_questions(wiki_markup, locale=settings.WIKI_DEFAULT_LANGUAGE):
     """Wiki Markup -> HTML using the restricted questions allowlist."""
-    return wiki_to_html(wiki_markup, locale=locale, attributes=BASE_ALLOWED_ATTRIBUTES)
+    return wiki_to_html(
+        wiki_markup,
+        locale=locale,
+        attributes=BASE_ALLOWED_ATTRIBUTES,
+        classes=WIKI_HOOK_CLASSES,
+    )
 
 
 @library.filter
