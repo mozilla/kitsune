@@ -245,39 +245,68 @@ def restmail_test_account_creation(page: Page, request):
 
 
 @pytest.fixture()
-def knowledge_base_factory(page: Page):
-    """Create private knowledge bases through the knowledge bases admin page."""
+def admin_context(page: Page):
+    """One isolated context signed in with the admin account, shared by a test's admin-side
+    factories and steps. It is opened on first use and closed once every fixture depending on
+    it has been torn down."""
     utilities = Utilities(page)
     staff_user = utilities.username_extraction_from_email(utilities.staff_user)
-    created_knowledge_bases = []
-    admin_page = None
-    admin_sumo_pages = None
+    state = SimpleNamespace(page=None, sumo_pages=None)
 
-    def _admin_flows():
-        """Open an isolated context, signed in with the admin account, on first use."""
-        nonlocal admin_page, admin_sumo_pages
-        if admin_page is None or admin_page.is_closed():
-            admin_page = utilities.create_new_context_page()
-            admin_utilities = Utilities(admin_page)
+    def _sumo_pages() -> SumoPages:
+        # Opened again when a test closed it.
+        if state.page is None or state.page.is_closed():
+            state.page = utilities.create_new_context_page()
+            admin_utilities = Utilities(state.page)
             admin_utilities.navigate_to_homepage()
             admin_utilities.start_existing_session(session_file_name=staff_user)
-            admin_sumo_pages = SumoPages(admin_page)
-        return admin_sumo_pages.admin_knowledge_bases_flows
+            state.sumo_pages = SumoPages(state.page)
+        return state.sumo_pages
 
-    def _ensure(name: str, group_names: list[str]) -> str:
+    def _utilities() -> Utilities:
+        _sumo_pages()
+        return Utilities(state.page)
+
+    yield SimpleNamespace(sumo_pages=_sumo_pages, utilities=_utilities)
+
+    if state.page is not None and not state.page.is_closed():
+        state.page.context.close()
+
+
+@pytest.fixture()
+def knowledge_base_factory(admin_context):
+    """Create private or public knowledge bases through the knowledge bases admin page."""
+    created_knowledge_bases = []
+    created_images = []
+
+    def _admin_flows():
+        return admin_context.sumo_pages().admin_knowledge_bases_flows
+
+    def _ensure(name: str, group_names: list[str] | None = None, is_public: bool = False) -> str:
         flows = _admin_flows()
         if not flows.is_knowledge_base_listed(name):
-            flows.create_private_knowledge_base(name, group_names)
+            flows.create_knowledge_base(name, group_names, is_public)
         return name
 
-    def _create(group_names: list[str]) -> str:
+    def _create(group_names: list[str] | None = None, is_public: bool = False) -> str:
         name = "test-kb-" + "".join(
             random.choice(string.ascii_lowercase + string.digits) for _ in range(10))
-        _admin_flows().create_private_knowledge_base(name, group_names)
+        _admin_flows().create_knowledge_base(name, group_names, is_public)
         created_knowledge_bases.append(name)
         return name
 
-    yield SimpleNamespace(ensure=_ensure, create=_create)
+    def _track_image(image_url: str):
+        """Delete the image at teardown, since it keeps its knowledge base from being deleted."""
+        created_images.append(image_url)
+
+    yield SimpleNamespace(ensure=_ensure, create=_create, track_image=_track_image)
+
+    for image_url in created_images:
+        try:
+            admin_context.utilities().navigate_to_link(image_url)
+            admin_context.sumo_pages().add_kb_media_flow.delete_media_file()
+        except (PlaywrightError, AssertionError) as error:
+            print(f"WARNING: the '{image_url}' image could not be deleted: {error}")
 
     for name in created_knowledge_bases:
         try:
@@ -286,14 +315,46 @@ def knowledge_base_factory(page: Page):
             # An article which wasn't deleted still uses it, so the deletion is refused.
             print(f"WARNING: the '{name}' knowledge base could not be deleted: {error}")
 
-    if admin_page is not None and not admin_page.is_closed():
-        admin_page.context.close()
-
 
 @pytest.fixture()
-def restricted_knowledge_bases(knowledge_base_factory) -> list[str]:
-    """The private knowledge bases from the test data, created when missing."""
-    return [
-        knowledge_base_factory.ensure(knowledge_base["name"], [knowledge_base["group"]])
-        for knowledge_base in Utilities.kb_article_test_data["restricted_knowledge_bases"]
-    ]
+def restricted_knowledge_bases(create_group_factory,
+                               knowledge_base_factory) -> list[SimpleNamespace]:
+    """Two new private knowledge bases, each readable by its own new group, so no test depends
+    on shared knowledge bases whose visibility may have been changed."""
+    knowledge_bases = []
+    for _ in range(2):
+        group = create_group_factory.create()
+        knowledge_bases.append(
+            SimpleNamespace(name=knowledge_base_factory.create([group]), group=group))
+    return knowledge_bases
+
+
+@pytest.fixture
+def create_group_factory(admin_context):
+    """Create user groups through the groups admin page."""
+    created_groups = []
+
+    def _create_group(group_name: str | None = None) -> str:
+        if group_name is None:
+            group_name = "test-group-" + ''.join(
+                random.choice(string.ascii_lowercase + string.digits) for _ in range(10))
+        admin_context.sumo_pages().admin_groups_flows.create_group(group_name)
+        created_groups.append(group_name)
+        return group_name
+
+    def _delete_group(group_name: str):
+        """Delete a group in the same admin context it was created in, leaving the test's own
+        session untouched.
+
+        Args:
+            group_name (str): The name of the group to delete.
+        """
+        admin_context.sumo_pages().admin_groups_flows.delete_group(group_name)
+        if group_name in created_groups:
+            created_groups.remove(group_name)
+
+    yield SimpleNamespace(create=_create_group, delete=_delete_group)
+
+    for group_name in created_groups:
+        admin_context.sumo_pages().admin_groups_flows.delete_group(group_name,
+                                                                   ignore_missing=True)

@@ -1,12 +1,12 @@
-import random
-import string
-from types import SimpleNamespace
 from typing import Any
 import allure
 import pytest
 from playwright.sync_api import Page, expect
 from pytest_check import check
 from playwright_tests.core.utilities import Utilities
+from playwright_tests.messages.contribute_messages.con_tools.media_gallery_messages import (
+    MediaGalleryMessages,
+)
 from playwright_tests.messages.explore_help_articles.kb_article_page_messages import (
     KBArticlePageMessages,
 )
@@ -26,9 +26,9 @@ def test_kb_restrict_visibility(page: Page, is_template, create_user_factory,
     utilities = Utilities(page)
     test_user = create_user_factory(groups=["Knowledge Base Reviewers", "Staff"])
     test_user_two = create_user_factory()
-    test_user_three = create_user_factory(groups=["Accessibility"])
-    test_user_four = create_user_factory(groups=["Contributors"])
-    whitelisted_knowledge_bases = restricted_knowledge_bases
+    test_user_three = create_user_factory(groups=[restricted_knowledge_bases[0].group])
+    test_user_four = create_user_factory(groups=[restricted_knowledge_bases[1].group])
+    whitelisted_knowledge_bases = [kb.name for kb in restricted_knowledge_bases]
 
     utilities.start_existing_session(cookies=test_user)
     article_details = sumo_pages.submit_kb_article_flow.submit_simple_kb_article(
@@ -169,13 +169,13 @@ def test_kb_restrict_visibility(page: Page, is_template, create_user_factory,
 @pytest.mark.smokeTest
 @pytest.mark.kbRestrictedVisibility
 def test_restricted_visibility_in_search_results(page: Page, create_user_factory,
-                                                 restricted_knowledge_bases):
+                                                 restricted_knowledge_bases, admin_context):
     sumo_pages = SumoPages(page)
     utilities = Utilities(page)
     test_user = create_user_factory(groups=["Knowledge Base Reviewers", "Staff"])
     test_user_two = create_user_factory()
-    test_user_three = create_user_factory(groups=["Accessibility"])
-    whitelisted_knowledge_base = restricted_knowledge_bases[0]
+    test_user_three = create_user_factory(groups=[restricted_knowledge_bases[0].group])
+    whitelisted_knowledge_base = restricted_knowledge_bases[0].name
 
     with allure.step("Creating a new kb article with restricted visibility"):
         utilities.start_existing_session(cookies=test_user)
@@ -188,19 +188,19 @@ def test_restricted_visibility_in_search_results(page: Page, create_user_factory
     with allure.step("Clicking on the top-navbar sumo logo"):
         sumo_pages.top_navbar.click_on_sumo_nav_logo()
 
-    with check, allure.step("Verifying that the article is not displayed inside the search "
-                            "results"):
+    with check, allure.step("Verifying that the article is displayed inside the search "
+                            "results for its staff author"):
         sumo_pages.search_page.fill_into_searchbar(article_details['article_title'])
         expect(sumo_pages.search_page.get_locator_of_a_particular_article(
-            article_details['article_title'])).to_be_hidden()
+            article_details['article_title'])).to_be_visible()
 
     with allure.step("Signing in with an account that is part of that whitelisted group"):
         utilities.start_existing_session(cookies=test_user_three)
 
-    with check, allure.step("Verifying that the article is not inside the search results"):
+    with check, allure.step("Verifying that the article is displayed inside the search results"):
         sumo_pages.search_page.fill_into_searchbar(article_details['article_title'])
         expect(sumo_pages.search_page.get_locator_of_a_particular_article(
-            article_details['article_title'])).to_be_hidden()
+            article_details['article_title'])).to_be_visible()
 
     with allure.step("Signing in with an account that is not part of that whitelisted group"):
         utilities.start_existing_session(cookies=test_user_two)
@@ -219,6 +219,11 @@ def test_restricted_visibility_in_search_results(page: Page, create_user_factory
         expect(sumo_pages.search_page.get_locator_of_a_particular_article(
             article_details['article_title'])).to_be_hidden()
 
+    with allure.step("Deleting the article with the admin account, so that its knowledge "
+                     "bases can be deleted"):
+        admin_context.utilities().navigate_to_link(article_details["article_show_history_url"])
+        admin_context.sumo_pages().kb_article_deletion_flow.delete_kb_article()
+
 
 # C2466518
 @pytest.mark.kbRestrictedVisibility
@@ -229,9 +234,10 @@ def test_restricted_visibility_in_recent_revisions(page: Page, is_template, crea
     utilities = Utilities(page)
     test_user = create_user_factory(groups=["Knowledge Base Reviewers", "Staff",
                                             "forum-contributors"])
-    test_user_two = create_user_factory(groups=["Accessibility"])
-    test_user_three = create_user_factory(groups=["Contributors"])
-    whitelisted_knowledge_bases = restricted_knowledge_bases
+    test_user_two = create_user_factory(groups=[restricted_knowledge_bases[0].group])
+    test_user_three = create_user_factory(groups=[restricted_knowledge_bases[1].group,
+                                                  "forum-contributors"])
+    whitelisted_knowledge_bases = [kb.name for kb in restricted_knowledge_bases]
 
     with allure.step("Creating a new kb article with restricted visibility"):
         utilities.start_existing_session(cookies=test_user)
@@ -302,9 +308,9 @@ def test_kb_restricted_visibility_media_gallery(page: Page, is_template, create_
     sumo_pages = SumoPages(page)
     test_user = create_user_factory(groups=["Knowledge Base Reviewers", "Staff",
                                             "forum-contributors"])
-    test_user_two = create_user_factory(groups=["Accessibility"])
-    test_user_three = create_user_factory(groups=["Contributors"])
-    whitelisted_knowledge_bases = restricted_knowledge_bases
+    test_user_two = create_user_factory(groups=[restricted_knowledge_bases[0].group])
+    test_user_three = create_user_factory(groups=[restricted_knowledge_bases[1].group])
+    whitelisted_knowledge_bases = [kb.name for kb in restricted_knowledge_bases]
     media_title = utilities.generate_unique_title()
     media_description = "Automation test description" + utilities.generate_random_number(1, 1000)
 
@@ -313,7 +319,8 @@ def test_kb_restricted_visibility_media_gallery(page: Page, is_template, create_
         utilities.start_existing_session(cookies=test_user)
         sumo_pages.top_navbar.click_on_media_gallery_option()
         sumo_pages.add_kb_media_flow.add_new_media_file_to_gallery(
-            title=media_title, description=media_description)
+            title=media_title, description=media_description,
+            knowledge_base=MediaGalleryMessages.PUBLIC_KNOWLEDGE_BASE_OPTION)
 
     with allure.step("Creating a new kb article with restricted visibility which contains the "
                      "newly uploaded image"):
@@ -411,9 +418,9 @@ def test_kb_restricted_visibility_discussion(page: Page, is_template, create_use
     sumo_pages = SumoPages(page)
     test_user = create_user_factory(groups=["Knowledge Base Reviewers", "Staff",
                                             "forum-contributors"])
-    test_user_two = create_user_factory(groups=["Accessibility"])
-    test_user_three = create_user_factory(groups=["Contributors"])
-    whitelisted_knowledge_bases = restricted_knowledge_bases
+    test_user_two = create_user_factory(groups=[restricted_knowledge_bases[0].group])
+    test_user_three = create_user_factory(groups=[restricted_knowledge_bases[1].group])
+    whitelisted_knowledge_bases = [kb.name for kb in restricted_knowledge_bases]
 
     with allure.step("Creating a new kb article with restricted visibility"):
         utilities.start_existing_session(cookies=test_user)
@@ -488,14 +495,14 @@ def test_kb_restricted_visibility_discussion(page: Page, is_template, create_use
 # C2466533
 @pytest.mark.kbRestrictedVisibility
 def test_kb_restricted_visibility_in_topics_page(page: Page, create_user_factory,
-                                                 restricted_knowledge_bases):
+                                                 restricted_knowledge_bases, admin_context):
     utilities = Utilities(page)
     sumo_pages = SumoPages(page)
     test_user = create_user_factory(groups=["Knowledge Base Reviewers", "Staff",
                                             "forum-contributors"])
-    test_user_two = create_user_factory(groups=["Accessibility"])
-    test_user_three = create_user_factory(groups=["Contributors"])
-    whitelisted_knowledge_bases = restricted_knowledge_bases
+    test_user_two = create_user_factory(groups=[restricted_knowledge_bases[0].group])
+    test_user_three = create_user_factory(groups=[restricted_knowledge_bases[1].group])
+    whitelisted_knowledge_bases = [kb.name for kb in restricted_knowledge_bases]
 
     with allure.step("Creating a new kb article with restricted visibility"):
         utilities.start_existing_session(cookies=test_user)
@@ -551,6 +558,11 @@ def test_kb_restricted_visibility_in_topics_page(page: Page, create_user_factory
         expect(sumo_pages.product_topics_page.get_a_particular_article_locator(
             article_details['article_title'])).to_be_visible()
 
+    with allure.step("Deleting the article with the admin account, so that its knowledge "
+                     "bases can be deleted"):
+        admin_context.utilities().navigate_to_link(article_details["article_show_history_url"])
+        admin_context.sumo_pages().kb_article_deletion_flow.delete_kb_article()
+
 
 #  C2539825
 @pytest.mark.kbRestrictedVisibility
@@ -561,9 +573,9 @@ def test_kb_restricted_visibility_profile_level(page: Page, is_template, create_
     sumo_pages = SumoPages(page)
     test_user = create_user_factory(groups=["Knowledge Base Reviewers", "Staff",
                                             "forum-contributors"])
-    test_user_two = create_user_factory(groups=["Accessibility"])
-    test_user_three = create_user_factory(groups=["Contributors"])
-    whitelisted_knowledge_bases = restricted_knowledge_bases
+    test_user_two = create_user_factory(groups=[restricted_knowledge_bases[0].group])
+    test_user_three = create_user_factory(groups=[restricted_knowledge_bases[1].group])
+    whitelisted_knowledge_bases = [kb.name for kb in restricted_knowledge_bases]
 
     with allure.step("Creating a new kb article with restricted visibility"):
         utilities.start_existing_session(cookies=test_user)
@@ -647,9 +659,9 @@ def test_kb_restricted_visibility_in_l10n_dashboards(page: Page, is_template, cr
     sumo_pages = SumoPages(page)
     test_user = create_user_factory(groups=["Knowledge Base Reviewers", "Staff",
                                             "forum-contributors"])
-    test_user_two = create_user_factory(groups=["Accessibility"])
-    test_user_three = create_user_factory(groups=["Contributors"])
-    whitelisted_knowledge_base = restricted_knowledge_bases[0]
+    test_user_two = create_user_factory(groups=[restricted_knowledge_bases[0].group])
+    test_user_three = create_user_factory(groups=[restricted_knowledge_bases[1].group])
+    whitelisted_knowledge_base = restricted_knowledge_bases[0].name
 
     with allure.step("Creating a new kb article with restricted visibility"):
         utilities.start_existing_session(cookies=test_user)
@@ -710,9 +722,9 @@ def test_kb_restricted_visibility_in_dashboards(page: Page, is_template, create_
     sumo_pages = SumoPages(page)
     test_user = create_user_factory(groups=["Knowledge Base Reviewers", "Staff",
                                             "forum-contributors"])
-    test_user_two = create_user_factory(groups=["Accessibility"])
-    test_user_three = create_user_factory(groups=["Contributors"])
-    whitelisted_knowledge_base = restricted_knowledge_bases[0]
+    test_user_two = create_user_factory(groups=[restricted_knowledge_bases[0].group])
+    test_user_three = create_user_factory(groups=[restricted_knowledge_bases[1].group])
+    whitelisted_knowledge_base = restricted_knowledge_bases[0].name
 
     with allure.step("Creating a new kb article with restricted visibility"):
         utilities.start_existing_session(cookies=test_user)
@@ -768,9 +780,9 @@ def test_kb_restricted_visibility_what_links_here_page(page: Page, is_template,
     sumo_pages = SumoPages(page)
     test_user = create_user_factory(groups=["Knowledge Base Reviewers", "Staff",
                                             "forum-contributors"])
-    test_user_two = create_user_factory(groups=["Accessibility"])
-    test_user_three = create_user_factory(groups=["Contributors"])
-    whitelisted_knowledge_bases = restricted_knowledge_bases
+    test_user_two = create_user_factory(groups=[restricted_knowledge_bases[0].group])
+    test_user_three = create_user_factory(groups=[restricted_knowledge_bases[1].group])
+    whitelisted_knowledge_bases = [kb.name for kb in restricted_knowledge_bases]
 
     with allure.step("Creating the kb article which the restricted article will link to"):
         utilities.start_existing_session(cookies=test_user)
@@ -857,9 +869,9 @@ def test_kb_restricted_visibility_category_page(page: Page, is_template, create_
     sumo_pages = SumoPages(page)
     test_user = create_user_factory(groups=["Knowledge Base Reviewers", "Staff",
                                             "forum-contributors"])
-    test_user_two = create_user_factory(groups=["Accessibility"])
-    test_user_three = create_user_factory(groups=["Contributors"])
-    whitelisted_knowledge_bases = restricted_knowledge_bases
+    test_user_two = create_user_factory(groups=[restricted_knowledge_bases[0].group])
+    test_user_three = create_user_factory(groups=[restricted_knowledge_bases[1].group])
+    whitelisted_knowledge_bases = [kb.name for kb in restricted_knowledge_bases]
 
     with allure.step("Creating a new kb article with restricted visibility"):
         utilities.start_existing_session(cookies=test_user)
@@ -922,53 +934,6 @@ def test_kb_restricted_visibility_category_page(page: Page, is_template, create_
                             "article is displayed for signed out users"):
         utilities.delete_cookies()
         assert sumo_pages.kb_category_page.is_article_listed(article_details['article_title'])
-
-
-@pytest.fixture
-def create_group_factory(page: Page):
-    """Create user groups through the groups admin page."""
-    utilities = Utilities(page)
-    staff_user = utilities.username_extraction_from_email(utilities.staff_user)
-    created_groups = []
-
-    def _admin_context() -> tuple[Page, SumoPages]:
-        """Open an isolated context already signed in with the admin account."""
-        admin_page = utilities.create_new_context_page()
-        admin_utilities = Utilities(admin_page)
-        admin_utilities.navigate_to_homepage()
-        admin_utilities.start_existing_session(session_file_name=staff_user)
-        return admin_page, SumoPages(admin_page)
-
-    admin_page, admin_sumo_pages = _admin_context()
-
-    def _create_group(group_name: str | None = None) -> str:
-        if group_name is None:
-            group_name = "test-group-" + ''.join(
-                random.choice(string.ascii_lowercase + string.digits) for _ in range(10))
-        admin_sumo_pages.admin_groups_flows.create_group(group_name)
-        created_groups.append(group_name)
-        return group_name
-
-    def _delete_group(group_name: str):
-        """Delete a group in the same admin context it was created in, leaving the test's own
-        session untouched.
-
-        Args:
-            group_name (str): The name of the group to delete.
-        """
-        admin_sumo_pages.admin_groups_flows.delete_group(group_name)
-        if group_name in created_groups:
-            created_groups.remove(group_name)
-
-    yield SimpleNamespace(create=_create_group, delete=_delete_group)
-
-    if created_groups:
-        if admin_page.is_closed():
-            admin_page, admin_sumo_pages = _admin_context()
-        for group_name in created_groups:
-            admin_sumo_pages.admin_groups_flows.delete_group(group_name, ignore_missing=True)
-
-    admin_page.context.close()
 
 
 # C4262690
@@ -1080,6 +1045,7 @@ def test_kb_restricted_visibility_group_deletion(page: Page, create_user_factory
         utilities.start_existing_session(session_file_name=staff_user)
         utilities.navigate_to_link(article_details['article_show_history_url'])
         sumo_pages.kb_article_deletion_flow.delete_kb_article()
+
 
 def _create_discussion_thread(page: Page) -> dict[str, Any]:
     sumo_pages = SumoPages(page)

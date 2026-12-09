@@ -9,14 +9,17 @@ class AddKbMediaFlow:
         self.media_gallery_page = MediaGallery(page)
         self.utilities = Utilities(page)
 
-    def add_media_to_kb_article(self, file_type, file_name):
+    def add_media_to_kb_article(self, file_type, file_name, knowledge_base=None):
+        if knowledge_base:
+            self.media_gallery_page.select_insert_media_knowledge_base(knowledge_base)
         self.media_gallery_page.fill_search_modal_gallery_searchbox_input_field(file_name)
         self.media_gallery_page.select_media_file_from_list(file_name, is_modal=True)
         self.media_gallery_page.click_on_insert_media_button()
 
     def add_new_media_file_to_gallery(self, title: str, description:str, locale=None,
                                       path_to_file=None, submit=True, image_bytes=None,
-                                      file_name=None):
+                                      file_name=None, open_upload_modal=True,
+                                      knowledge_base=None):
         """
         Add a new media file to the Image Gallery.
 
@@ -35,8 +38,14 @@ class AddKbMediaFlow:
             image_bytes (bytes): Optional in-memory image contents to upload (e.g. to control the
                                  file size). Ignored when ``path_to_file`` is provided.
             file_name (str): Optional filename to present when uploading in-memory bytes.
+            open_upload_modal (bool): If False the 'Upload' modal is expected to be open already.
+            knowledge_base (str): Who can see the image, picked before the file is selected
+                since the upload is rejected without it.
         """
-        self.media_gallery_page.click_on_upload_a_new_media_file_button()
+        if open_upload_modal:
+            self.media_gallery_page.click_on_upload_a_new_media_file_button()
+        if knowledge_base:
+            self.media_gallery_page.select_upload_modal_knowledge_base(knowledge_base)
         if path_to_file is not None:
             # Upload a specific on-disk file under a unique filename so parallel runs uploading the
             # same image don't collide on the server-generated storage path (RenameFileStorage
