@@ -618,24 +618,39 @@ class SyncTicketFromZendeskTests(TestCase):
         self.assertEqual(self.ticket.subject, ("Conversation with " + "x" * 255)[:255])
 
     @patch("kitsune.customercare.utils.fetch_zendesk_ticket_data")
-    def test_skips_deleted_ticket(self, mock_fetch):
-        self.ticket.zd_deleted_at = timezone.now()
-        self.ticket.save(update_fields=["zd_deleted_at"])
+    def test_deleted_mark_follows_zendesk(self, mock_fetch):
+        """Zendesk's answer marks a ticket as deleted or restores it."""
+        found = (
+            MagicMock(
+                status="open", updated_at=timezone.now(), subject="Help", description="Help"
+            ),
+            [],
+        )
+        first_deleted_at = timezone.now() - timedelta(days=1)
+        for marked_deleted, skip_deleted, zendesk_answer, asks_zendesk, ends_deleted in (
+            (False, True, RecordNotFoundException, True, True),
+            (True, True, found, False, True),
+            (True, False, RecordNotFoundException, True, True),
+            (True, False, found, True, False),
+        ):
+            with self.subTest(
+                marked_deleted=marked_deleted,
+                skip_deleted=skip_deleted,
+                found=zendesk_answer is found,
+            ):
+                mock_fetch.reset_mock()
+                # A list makes the mock return the item, or raise it if it is an error.
+                mock_fetch.side_effect = [zendesk_answer]
+                self.ticket.update(zd_deleted_at=first_deleted_at if marked_deleted else None)
 
-        sync_ticket_from_zendesk(self.ticket)
+                sync_ticket_from_zendesk(self.ticket, skip_deleted=skip_deleted)
 
-        mock_fetch.assert_not_called()
-
-    @patch(
-        "kitsune.customercare.utils.fetch_zendesk_ticket_data",
-        side_effect=RecordNotFoundException,
-    )
-    def test_record_not_found_marks_ticket_deleted(self, mock_fetch):
-        """A ticket deleted in Zendesk before we fetch it self-heals to read-only."""
-        sync_ticket_from_zendesk(self.ticket)
-
-        self.ticket.refresh_from_db()
-        self.assertIsNotNone(self.ticket.zd_deleted_at)
+                self.assertEqual(mock_fetch.called, asks_zendesk)
+                self.ticket.refresh_from_db()
+                self.assertEqual(self.ticket.zd_deleted_at is not None, ends_deleted)
+                if marked_deleted and ends_deleted:
+                    # A ticket that stays deleted keeps the time it was first marked.
+                    self.assertEqual(self.ticket.zd_deleted_at, first_deleted_at)
 
 
 def chatter(company, fxa_uid="fxa-123"):

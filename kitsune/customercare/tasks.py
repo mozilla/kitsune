@@ -43,18 +43,14 @@ RESYNC_EVENT_TYPES = {
     "zen:event-type:ticket.subject_changed",
     "zen:event-type:ticket.description_changed",
     "zen:event-type:ticket.comment_added",
-}
-# Zendesk webhook events that only update the local deletion state of the support ticket.
-UNDELETE_EVENT_TYPE = "zen:event-type:ticket.undeleted"
-DELETION_EVENT_TYPES = {
     "zen:event-type:ticket.soft_deleted",
     "zen:event-type:ticket.permanently_deleted",
-    UNDELETE_EVENT_TYPE,
+    "zen:event-type:ticket.undeleted",
 }
 # Zendesk webhook event that allows SUMO to collect tickets created via messaging.
 CREATED_EVENT_TYPE = "zen:event-type:ticket.created"
 
-HANDLED_EVENT_TYPES = RESYNC_EVENT_TYPES | DELETION_EVENT_TYPES | {CREATED_EVENT_TYPE}
+HANDLED_EVENT_TYPES = RESYNC_EVENT_TYPES | {CREATED_EVENT_TYPE}
 
 
 @shared_task_with_retry
@@ -293,11 +289,11 @@ def process_zendesk_update(payload: dict) -> None:
     """
     Process an incoming Zendesk ticket-event webhook payload.
 
-    Most events re-sync the affected ticket from Zendesk via the REST API. The
-    webhook is only a notification trigger. The REST API is the source of truth.
-    Deletion events are the exception. A deleted ticket no longer exists in Zendesk,
-    so they only update the "zd_deleted_at" value and never touch the API.
-    Creation events matter only for live chats, which SUMO picks up as they start.
+    Events re-sync the affected ticket from Zendesk via the REST API. The webhook
+    is only a notification trigger. The REST API is the source of truth, also for
+    whether the ticket is deleted. A ticket marked as deleted is checked again on
+    every event, because Zendesk can restore it. Creation events matter only for
+    live chats, which SUMO picks up as they start.
     """
     if not (detail := payload.get("detail")) or not (ticket_id := detail.get("id")):
         raise ValueError("Zendesk webhook payload missing detail.id.")
@@ -318,32 +314,12 @@ def process_zendesk_update(payload: dict) -> None:
             adopt_chat_ticket(zd_ticket)
         return
 
-    qs = SupportTicket.objects.filter(zendesk_ticket_id=str(ticket_id))
-
-    if event_type in DELETION_EVENT_TYPES:
-        zd_deleted_at = (
-            None
-            if event_type == UNDELETE_EVENT_TYPE
-            else parse_datetime(payload.get("time") or "") or timezone.now()
-        )
-
-        with transaction.atomic():
-            try:
-                ticket = qs.select_for_update().get()
-            except SupportTicket.DoesNotExist:
-                return
-
-            ticket.zd_deleted_at = zd_deleted_at
-            ticket.save(update_fields=["zd_deleted_at"])
-
-        return
-
     try:
-        ticket = qs.syncable().get()
+        ticket = SupportTicket.objects.get(zendesk_ticket_id=str(ticket_id))
     except SupportTicket.DoesNotExist:
         return
 
-    sync_ticket_from_zendesk(ticket)
+    sync_ticket_from_zendesk(ticket, skip_deleted=False)
 
 
 @shared_task_with_retry
