@@ -7,6 +7,7 @@ from django.contrib.contenttypes.models import ContentType
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client
 
+from kitsune.gallery.tests import TemporaryMediaRoots
 from kitsune.questions.tests import AnswerFactory, QuestionFactory
 from kitsune.sumo.tests import TestCase, post
 from kitsune.upload.forms import MSG_IMAGE_LONG
@@ -14,7 +15,7 @@ from kitsune.upload.models import ImageAttachment
 from kitsune.users.tests import UserFactory
 
 
-class UploadImageTestCase(TestCase):
+class UploadImageTestCase(TemporaryMediaRoots, TestCase):
     def setUp(self):
         super().setUp()
         self.user = UserFactory(username="berker")
