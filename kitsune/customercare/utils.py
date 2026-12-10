@@ -59,10 +59,13 @@ def apply_zendesk_ticket_data(ticket: SupportTicket, zd_ticket, zd_comments) -> 
         for c in zd_comments
     ]
     ticket.last_synced_at = timezone.now()
+    # Zendesk returned the ticket, so it is not deleted there.
+    ticket.zd_deleted_at = None
     ticket.save(
         update_fields=[
             "zd_status",
             "zd_updated_at",
+            "zd_deleted_at",
             "subject",
             "description",
             "comments",
@@ -71,25 +74,29 @@ def apply_zendesk_ticket_data(ticket: SupportTicket, zd_ticket, zd_comments) -> 
     )
 
 
-def sync_ticket_from_zendesk(ticket: SupportTicket) -> SupportTicket:
+def sync_ticket_from_zendesk(ticket: SupportTicket, *, skip_deleted: bool = True) -> SupportTicket:
     """Fetch fresh ticket status and comments from Zendesk and save to DB.
+
+    A ticket marked as deleted is skipped by default. With skip_deleted off,
+    Zendesk is asked again, and the ticket is restored if Zendesk still has it.
 
     Returns the up-to-date ticket. The row we lock and mutate is a different
     instance than the one passed in, so callers that re-render afterwards (e.g.
     ticket_detail) must use the returned object rather than the one they passed.
     """
-    if not ticket.is_syncable:
+    if not ticket.zendesk_ticket_id:
         return ticket
 
-    set_zd_deleted_at = False
+    if skip_deleted and ticket.zd_deleted_at:
+        return ticket
+
+    deleted_in_zendesk = False
 
     try:
         zd_ticket, zd_comments = fetch_zendesk_ticket_data(ticket.zendesk_ticket_id)
     except RecordNotFoundException:
-        # The Zendesk ticket was deleted between the time the support ticket was
-        # acquired and the fetch above. Let's set "zd_deleted_at" just in case
-        # the deletion event never arrives via the webhook.
-        set_zd_deleted_at = True
+        # Zendesk answers "not found" for a deleted ticket.
+        deleted_in_zendesk = True
 
     with transaction.atomic():
         try:
@@ -97,11 +104,11 @@ def sync_ticket_from_zendesk(ticket: SupportTicket) -> SupportTicket:
         except SupportTicket.DoesNotExist:
             return ticket
 
-        if set_zd_deleted_at:
+        if not deleted_in_zendesk:
+            apply_zendesk_ticket_data(ticket, zd_ticket, zd_comments)
+        elif not ticket.zd_deleted_at:
             ticket.zd_deleted_at = timezone.now()
             ticket.save(update_fields=["zd_deleted_at"])
-        else:
-            apply_zendesk_ticket_data(ticket, zd_ticket, zd_comments)
 
     return ticket
 
