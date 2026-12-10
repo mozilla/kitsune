@@ -468,24 +468,15 @@ class ZendeskClient:
         if brand_id := ticket_fields.get("brand_id"):
             ticket_kwargs["brand_id"] = int(brand_id)
 
+        # The topic the person picked goes in the contact label field.
+        custom_fields.append(
+            {"id": settings.ZENDESK_CONTACT_LABEL_ID, "value": ticket_fields.get("category")}
+        )
+
         tags = []
-        # If this is the normal, athenticated form we want to use the category field
-        if user and user.is_authenticated:
-            custom_fields.append(
-                {"id": settings.ZENDESK_CATEGORY_FIELD_ID, "value": ticket_fields.get("category")},
-            )
-        # If this is the loginless form we want to use the contact label field (tag)
-        # and fix the category field to be "accounts"
-        else:
-            custom_fields.extend(
-                [
-                    {
-                        "id": settings.ZENDESK_CONTACT_LABEL_ID,
-                        "value": ticket_fields.get("category"),
-                    },
-                    {"id": settings.ZENDESK_CATEGORY_FIELD_ID, "value": "accounts"},
-                ]
-            )
+        if not (user and user.is_authenticated):
+            # Logged-out tickets always go to the accounts queue.
+            custom_fields.append({"id": settings.ZENDESK_CATEGORY_FIELD_ID, "value": "accounts"})
             tags.append(LOGINLESS_TAG)
 
         tags.extend(
