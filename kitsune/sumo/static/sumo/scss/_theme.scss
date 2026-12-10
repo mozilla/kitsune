@@ -60,10 +60,31 @@
 
 @include protocol-bridge.emit;
 
-// With locales where Mozilla Headline and Mozilla Text have partial character support,
-// we use Inter for everything to avoid mixed fonts within a word/sentence:
+// Protocol's Mozilla Headline and Mozilla Text lack some letters these locales need,
+// which mixes fonts within a word. The Ext builds have those letters.
+[lang="bs"],
+[lang="cs"],
+[lang="dsb"],
+[lang="hr"],
+[lang="hsb"],
+[lang="hu"],
+[lang="lt"],
+[lang="ro"],
+[lang="sk"],
+[lang="sl"],
+[lang="tr"],
+[lang="wo"] {
+  --body-font-family: 'Mozilla Text Ext', 'Helvetica Neue', Arial, X-LocaleSpecific, sans-serif;
+  --button-font-family: 'Mozilla Text Ext', 'Helvetica Neue', Arial, X-LocaleSpecific, sans-serif;
+  --title-font-family: 'Mozilla Headline Ext', 'Helvetica Neue', Arial, X-LocaleSpecific, sans-serif;
+}
+
+// The Ext builds lack letters these locales need too, so they use Inter for everything.
+[lang="az"],
+[lang="gn"],
 [lang="vi"] {
   --body-font-family: Inter, X-LocaleSpecific, sans-serif;
+  --button-font-family: Inter, X-LocaleSpecific, sans-serif;
   --title-font-family: Inter, X-LocaleSpecific, sans-serif;
 }
 
