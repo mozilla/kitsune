@@ -8,12 +8,14 @@
           {% csrf_token %}
           <input type="submit" name="delete" class="delete"
                  data-url="{{ url('upload.del_image_async', image.pk) }}"
-                 title="{{ _('Delete this image') }}" value="&times;"/>
+                 title="{{ _('Delete this image') }}"
+                 aria-label="{{ _('Delete this image') }}" value="&times;"/>
         </form>
       {% else %}
         <input type="submit" class="delete" name="delete"
                data-url="{{ url('upload.del_image_async', image.pk) }}"
-               title="{{ _('Delete this image') }}" value="&times;"/>
+               title="{{ _('Delete this image') }}"
+               aria-label="{{ _('Delete this image') }}" value="&times;"/>
         <noscript>
           <label>{{ _('Delete this image') }}
             <input type="checkbox" name="delete_image" value="{{ image.pk }}"/>
@@ -30,7 +32,8 @@
 
 {% macro attachments_form(model_name, object_id, images, settings, user=None) -%}
   <div class="attachments-upload"
-       data-post-url={{ url('upload.up_image_async', model_name, object_id)}}>
+       data-post-url={{ url('upload.up_image_async', model_name, object_id)}}
+       data-delete-label="{{ _('Delete this image') }}">
 
     <div class="uploaded{% if not images %} empty{% endif %}">
       <div>{{ _('Uploaded images:') }}</div>

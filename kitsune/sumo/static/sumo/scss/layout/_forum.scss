@@ -601,28 +601,57 @@
       vertical-align: top;
     }
 
+    &:hover input.delete,
+    &:focus-within input.delete {
+      opacity: .85;
+    }
+
     input.delete {
       background: var(--attachment-delete-bg);
       border: 2px solid var(--attachment-delete-text);
-      border-radius: 1em;
+      border-radius: 50%;
       color: var(--attachment-delete-text);
       cursor: pointer;
-      display: none;
       font-family: Verdana;
       font-weight: bold;
-      opacity: .5;
-      padding: 0 .2em;
+      height: 24px;
+      line-height: 1;
+      opacity: 0;
+      padding: 0;
       position: absolute;
       right: 10px;
+      text-align: center;
       top: 10px;
+      transition: opacity .15s;
+      width: 24px;
+      z-index: 1;
 
-      &:hover {
+      &:hover,
+      &:focus-visible {
         opacity: 1;
+      }
+
+      &:focus-visible {
+        box-shadow: var(--focus-shadow);
       }
     }
 
-    &:hover input.delete {
-      display: block;
+    @media (hover: none), (any-pointer: coarse) {
+      input.delete {
+        background-clip: padding-box;
+        border: 8px solid transparent;
+        box-shadow: inset 0 0 0 2px var(--attachment-delete-text);
+        font-size: 16px;
+        height: 44px;
+        opacity: 1;
+        right: 0;
+        top: 0;
+        width: 44px;
+
+        &:focus-visible {
+          box-shadow: inset 0 0 0 2px var(--attachment-delete-text), var(--focus-shadow);
+        }
+      }
     }
   }
 
