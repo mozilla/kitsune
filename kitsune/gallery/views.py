@@ -3,6 +3,8 @@ import logging
 import posixpath
 
 from django.conf import settings
+from django.contrib import messages
+from django.contrib.auth.views import redirect_to_login
 from django.core.exceptions import PermissionDenied
 from django.db.models import Q
 from django.http import (
@@ -23,15 +25,16 @@ from kitsune.access.decorators import login_required
 from kitsune.gallery import ITEMS_PER_PAGE
 from kitsune.gallery.forms import PUBLIC_KNOWLEDGE_BASE, ImageForm, KnowledgeBaseForm
 from kitsune.gallery.models import Image
-from kitsune.gallery.storage import private_images_enabled, private_storage
+from kitsune.gallery.storage import private_storage
 from kitsune.gallery.utils import (
     can_upload_to,
     check_media_permissions,
     upload_image,
     upload_knowledge_bases,
 )
+from kitsune.sumo.templatetags.jinja_helpers import urlparams
 from kitsune.sumo.urlresolvers import reverse
-from kitsune.sumo.utils import mark_private, paginate, smart_int
+from kitsune.sumo.utils import mark_private, paginate
 from kitsune.sumo.views import handle404
 from kitsune.upload.tasks import compress_image, generate_thumbnail
 from kitsune.upload.utils import FileTooLargeError
@@ -60,20 +63,52 @@ def render_gallery(request, template_name, context, *, private):
 
 def gallery(request):
     """The media gallery."""
-    media_qs = Image.objects.public().filter(locale=request.LANGUAGE_CODE)
-    media = paginate(request, media_qs, per_page=ITEMS_PER_PAGE)
-
     drafts = _get_drafts(request.user)
     image = drafts[0] if drafts else None
-    image_form = _init_media_form(ImageForm, request, image)
+    knowledge_bases = upload_knowledge_bases(request.user)
+
+    locale = request.GET.get("locale")
+    if locale not in settings.SUMO_LANGUAGES:
+        locale = request.LANGUAGE_CODE
+
+    kb = request.GET.get("kb")
+    if request.method == "POST" and image and image.is_private:
+        # After a failed upload, show the draft's gallery.
+        kb = str(image.audience_id)
+    knowledge_base = _find_knowledge_base(knowledge_bases, kb)
+    if kb and knowledge_base is None:
+        if request.user.is_authenticated:
+            # One notice for every reason, with no knowledge base name or id.
+            messages.add_message(
+                request,
+                messages.WARNING,
+                _("That gallery isn't available. Showing the public gallery instead."),
+            )
+            response = HttpResponseRedirect(_gallery_url(request, locale=locale))
+        else:
+            response = redirect_to_login(request.get_full_path(), reverse("users.login"))
+        # Keeps shared caches from giving this redirect to people who may open the gallery.
+        return mark_private(response)
+
+    term = request.GET.get("q", "")
+    images = _get_images(knowledge_base, term)
+    media = paginate(request, images.filter(locale=locale), per_page=ITEMS_PER_PAGE)
+    # Page links use the checked values. A failed upload renders at the upload's address.
+    media.url = _gallery_url(request, knowledge_base, locale, term)
+
+    other_locales = []
+    if knowledge_base and not media.object_list:
+        # The gallery may have images in other languages.
+        other_locales = list(images.order_by("locale").values_list("locale", flat=True).distinct())
+
+    image_form = _init_media_form(ImageForm, request, image, locale=locale)
     if request.method == "POST":
         image_form.is_valid()
 
     knowledge_base_form = None
-    knowledge_bases = upload_knowledge_bases(request.user)
     if knowledge_bases is not None:
         knowledge_base_form = KnowledgeBaseForm(
-            knowledge_bases=knowledge_bases, draft=image, preselect=request.GET.get("kb")
+            knowledge_bases=knowledge_bases, draft=image, viewed=knowledge_base
         )
 
     return render_gallery(
@@ -81,13 +116,18 @@ def gallery(request):
         "gallery/gallery.html",
         {
             "media": media,
+            "q": term,
+            "media_locale": locale,
+            "knowledge_base": knowledge_base,
+            "knowledge_bases": knowledge_bases,
+            "other_locales": other_locales,
+            "noindex": any(name in request.GET for name in ("q", "kb", "page")),
             "image_form": image_form,
             "knowledge_base_form": knowledge_base_form,
             "submitted": request.method == "POST",
-            "locale": request.LANGUAGE_CODE,
         },
-        # The upload form names private knowledge bases.
-        private=knowledge_base_form is not None,
+        # The filter and the upload form show private knowledge base names.
+        private=knowledge_bases is not None,
     )
 
 
@@ -143,22 +183,11 @@ def gallery_async(request):
     private knowledge base "kb" when it is one the user may pick from.
 
     """
-    term = request.GET.get("q")
+    knowledge_base = _find_knowledge_base(
+        upload_knowledge_bases(request.user), request.GET.get("kb")
+    )
     media_locale = request.GET.get("locale", settings.WIKI_DEFAULT_LANGUAGE)
-    kb = smart_int(request.GET.get("kb"))
-    knowledge_base = None
-    if kb > 0 and private_images_enabled():
-        knowledge_base = Audience.objects.private_for(request.user).filter(pk=kb).first()
-
-    if knowledge_base:
-        media_qs = Image.objects.private_in(knowledge_base)
-    else:
-        media_qs = Image.objects.public()
-    media_qs = media_qs.filter(locale=media_locale)
-
-    if term:
-        media_qs = media_qs.filter(Q(title__icontains=term) | Q(description__icontains=term))
-
+    media_qs = _get_images(knowledge_base, request.GET.get("q")).filter(locale=media_locale)
     media = paginate(request, media_qs, per_page=ITEMS_PER_PAGE)
 
     return render_gallery(
@@ -167,21 +196,6 @@ def gallery_async(request):
         {"media_list": media},
         private=knowledge_base is not None,
     )
-
-
-def search(request):
-    """Search the media gallery."""
-
-    term = request.GET.get("q")
-    if not term:
-        return HttpResponseRedirect(reverse("gallery.gallery"))
-
-    filter = Q(title__icontains=term) | Q(description__icontains=term)
-    media_qs = Image.objects.public().filter(filter, locale=request.LANGUAGE_CODE)
-
-    media = paginate(request, media_qs, per_page=ITEMS_PER_PAGE)
-
-    return render(request, "gallery/search.html", {"media": media, "q": term})
 
 
 @login_required
@@ -196,7 +210,11 @@ def delete_media(request, media_id):
         return render_gallery(
             request,
             "gallery/confirm_media_delete.html",
-            {"media": media, "media_format": media_format},
+            {
+                "media": media,
+                "media_format": media_format,
+                "gallery_url": _gallery_url_for(request, media),
+            },
             private=media.is_private,
         )
 
@@ -205,7 +223,7 @@ def delete_media(request, media_id):
     media.delete()
     # Rebuild KB
     schedule_rebuild_kb()
-    return HttpResponseRedirect(reverse("gallery.gallery"))
+    return HttpResponseRedirect(_gallery_url_for(request, media))
 
 
 @login_required
@@ -233,6 +251,7 @@ def edit_media(request, media_id):
         {
             "media": media,
             "media_format": media_format,
+            "gallery_url": _gallery_url_for(request, media),
             "form": media_form,
         },
         private=media.is_private,
@@ -245,7 +264,11 @@ def media(request, media_id):
     return render_gallery(
         request,
         "gallery/media.html",
-        {"media": media, "media_format": media_format},
+        {
+            "media": media,
+            "media_format": media_format,
+            "gallery_url": _gallery_url_for(request, media),
+        },
         private=media.is_private,
     )
 
@@ -333,6 +356,40 @@ def private_media(request, name):
     )
 
 
+def _find_knowledge_base(knowledge_bases, kb):
+    """Returns the knowledge base with the id "kb", or None if it isn't in the list."""
+    for knowledge_base in knowledge_bases or []:
+        if str(knowledge_base.pk) == kb:
+            return knowledge_base
+    return None
+
+
+def _get_images(knowledge_base, term):
+    """Returns the knowledge base's images, or the public ones if there is none. Skips drafts."""
+    if knowledge_base:
+        images = Image.objects.private_in(knowledge_base)
+    else:
+        images = Image.objects.public().exclude(is_draft=True)
+    if term:
+        images = images.filter(Q(title__icontains=term) | Q(description__icontains=term))
+    return images
+
+
+def _gallery_url(request, knowledge_base=None, locale=None, term=None):
+    """Returns the gallery page's address, leaving out the language if it's the site's."""
+    return urlparams(
+        reverse("gallery.gallery"),
+        kb=knowledge_base.pk if knowledge_base else None,
+        locale=None if locale == request.LANGUAGE_CODE else locale,
+        q=term or None,
+    )
+
+
+def _gallery_url_for(request, media):
+    """Returns the address of the gallery that lists the image."""
+    return _gallery_url(request, media.audience if media.is_private else None, media.locale)
+
+
 def _get_media_info(media_id, user):
     """The image and its format; a private image the user can't read is a 404."""
     media_format = None
@@ -355,7 +412,7 @@ def _get_drafts(user):
     return Image.objects.none()
 
 
-def _init_media_form(form_cls, request=None, obj=None, ignore_fields=()):
+def _init_media_form(form_cls, request=None, obj=None, ignore_fields=(), locale=None):
     """Initializes the media form with an Image instance and POSTed data.
 
     form_cls is a django ModelForm
@@ -367,7 +424,7 @@ def _init_media_form(form_cls, request=None, obj=None, ignore_fields=()):
     post_data = None
     initial = None
     if request:
-        initial = {"locale": request.LANGUAGE_CODE}
+        initial = {"locale": locale or request.LANGUAGE_CODE}
     file_data = None
     if request.method == "POST":
         # The stored file stays; a replacement would follow the KB's current visibility.

@@ -32,6 +32,7 @@ class GalleryPageCase(TestCase):
         imgs = doc("#media-list li img")
         self.assertEqual(1, len(imgs))
         self.assertEqual(img.thumbnail_url_if_set(), imgs[0].attrib["src"])
+        self.assertFalse(doc('meta[name="robots"]'))
 
     def test_gallery_locale(self):
         """Test that images only show for their set locale."""
@@ -43,12 +44,14 @@ class GalleryPageCase(TestCase):
         imgs = doc("#media-list li img")
         self.assertEqual(0, len(imgs))
 
-        locale_url = reverse("gallery.gallery", locale="es")
-        response = self.client.get(locale_url, follow=True)
-        self.assertEqual(200, response.status_code)
-        doc = pq(response.content)
-        imgs = doc("#media-list li img")
-        self.assertEqual(1, len(imgs))
+        locale_urls = [reverse("gallery.gallery", locale="es"), urlparams(url, locale="es")]
+        for locale_url in locale_urls:
+            with self.subTest(locale_url):
+                response = self.client.get(locale_url, follow=True)
+                self.assertEqual(200, response.status_code)
+                doc = pq(response.content)
+                imgs = doc("#media-list li img")
+                self.assertEqual(1, len(imgs))
 
 
 class GalleryAsyncCase(TestCase):
@@ -120,10 +123,14 @@ class GalleryUploadTestCase(TestCase):
         self.assertEqual("test", doc('#gallery-upload-modal input[name="title"]').val())
 
     def test_modal_locale_selected(self):
-        """Locale value is selected for upload modal."""
-        response = get(self.client, "gallery.gallery", locale="fr")
-        doc = pq(response.content)
-        self.assertEqual("fr", doc('#gallery-upload-image option[selected="selected"]').val())
+        """The upload modal's language starts at the one being filtered on."""
+        url = reverse("gallery.gallery", locale="fr")
+        for params, locale in (({}, "fr"), ({"locale": "de"}, "de"), ({"locale": "nope"}, "fr")):
+            with self.subTest(params):
+                doc = pq(self.client.get(urlparams(url, **params)).content)
+                self.assertEqual(locale, doc("#select-locale").val())
+                selected = doc('#gallery-upload-image option[selected="selected"]')
+                self.assertEqual(locale, selected.val())
 
 
 class MediaPageCase(TestCase):
@@ -147,7 +154,7 @@ class KnowledgeBaseChoiceTests(PrivateKnowledgeBases, TestCase):
         self.login(viewer)
         response = self.client.get(urlparams(reverse("gallery.gallery"), **params))
         self.assertEqual(200, response.status_code)
-        return response, pq(response.content)("#gallery-upload-image")
+        return response, pq(response.content)
 
     @override_settings(CACHE_MIDDLEWARE_SECONDS=3600, GTM_CONTAINER_ID="GTM-TEST")
     def test_upload_form_choice_visibility(self):
@@ -155,13 +162,21 @@ class KnowledgeBaseChoiceTests(PrivateKnowledgeBases, TestCase):
         cases = [
             ("foo_member", {}, ["", "public", foo], ""),
             ("foo_member", {"kb": foo}, ["", "public", foo], foo),
-            ("foo_member", {"kb": bar}, ["", "public", foo], ""),
             ("staff", {}, ["", "public", bar, foo], ""),
         ]
         for viewer, params, options, selected in cases:
             with self.subTest(viewer=viewer, params=params):
-                response, form = self.gallery_page(viewer, **params)
+                response, doc = self.gallery_page(viewer, **params)
 
+                # The filter lists "Public" first, then the same knowledge bases.
+                gallery_filter = doc("#gallery-kb")
+                self.assertEqual(
+                    [option for option in options if option != "public"],
+                    [option.get("value") for option in gallery_filter.find("option")],
+                )
+                self.assertEqual(selected, gallery_filter.val())
+
+                form = doc("#gallery-upload-image")
                 select = form.find('select[name="knowledge_base"]')
                 self.assertEqual(
                     options, [option.get("value") for option in select.find("option")]
@@ -175,21 +190,25 @@ class KnowledgeBaseChoiceTests(PrivateKnowledgeBases, TestCase):
                 self.assertTrue(private_headers(response))
                 self.assertNotIn("/gtm-snippet.", response.content.decode())
 
-        response, form = self.gallery_page("no_access")
+        response, doc = self.gallery_page("no_access")
 
+        self.assertFalse(doc("#gallery-kb"))
+        form = doc("#gallery-upload-image")
         self.assertTrue(form.find('input[type="file"]'))
         self.assertFalse(form.find('select[name="knowledge_base"]'))
         self.assertFalse(private_headers(response))
         self.assertIn("/gtm-snippet.", response.content.decode())
 
     def test_draft_choice_is_locked(self):
-        ImageFactory(creator=self.users["foo_member"], is_draft=True, audience=self.foo)
+        ImageFactory(creator=self.users["staff"], is_draft=True, audience=self.foo)
 
-        _response, form = self.gallery_page("foo_member", kb=str(self.bar.pk))
+        _response, doc = self.gallery_page("staff", kb=str(self.bar.pk))
 
-        select = form.find('select[name="knowledge_base"]')
+        select = doc('#gallery-upload-image select[name="knowledge_base"]')
         self.assertEqual(str(self.foo.pk), select.val())
         self.assertIsNotNone(select.attr("disabled"))
+        # Once the draft is gone, the menu goes back to the gallery being viewed.
+        self.assertEqual(str(self.bar.pk), select.attr("data-default"))
 
 
 class EditorGalleryUrlTests(PrivateKnowledgeBases, TestCase):

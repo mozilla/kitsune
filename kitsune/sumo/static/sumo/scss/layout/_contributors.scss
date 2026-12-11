@@ -51,22 +51,100 @@
   text-align: center;
 }
 
-.media-search {
-  margin-top: p.$spacing-xl;
-  margin-bottom: p.$spacing-xl;
+// Gallery page header: the title with Upload beside it.
+.gallery-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: p.$spacing-md;
 
-  &.sumo-button {
-    padding: 20px;
+  .sumo-page-heading,
+  .sumo-button {
+    margin: 0;
   }
 }
 
-.media-filters {
-  display: flex;
-  justify-content: space-between;
+.gallery-viewing {
+  margin: p.$spacing-sm 0 0;
+  color: var(--color-text-light);
+}
 
-  >* {
-    width: 48%;
+.gallery-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: p.$spacing-md;
+  margin: p.$spacing-lg 0 p.$spacing-xl;
+}
+
+// Each label sits above its menu, as in the editor's image picker.
+.gallery-field {
+  display: flex;
+  flex: 1 1 260px;
+  flex-direction: column;
+  gap: p.$spacing-xs;
+  min-width: 0;
+
+  label {
+    margin: 0;
   }
+
+  select,
+  .searchbox {
+    margin: 0;
+    width: 100%;
+    max-width: none;
+  }
+
+  // With a knowledge base menu, the search box gets its own row.
+  &--full {
+    flex-basis: 100%;
+  }
+}
+
+// Gallery page images: equal tiles with the title under each.
+.media-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: p.$spacing-md;
+  margin-bottom: p.$spacing-lg;
+
+  @media #{p.$mq-sm} {
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  }
+
+  a {
+    display: block;
+    text-decoration: none;
+    color: inherit;
+
+    &:hover img,
+    &:focus img {
+      border-color: var(--color-link);
+    }
+  }
+
+  // Shrinks big images to fit the tile and never stretches small ones.
+  img {
+    display: block;
+    padding: p.$spacing-sm;
+    width: 100%;
+    aspect-ratio: 1;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-shade-bg);
+    object-fit: scale-down;
+  }
+}
+
+.media-title {
+  @include c.text-body-sm;
+  display: block;
+  margin-top: p.$spacing-xs;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
 }
 
 

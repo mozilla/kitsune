@@ -11,8 +11,9 @@ class MediaGallery(BasePage):
 
         """General page locators belonging to the Image Gallery page."""
         self.upload_a_new_media_file_button = page.locator("a#btn-upload")
-        self.search_gallery_searchbox = page.locator("form#gallery-search input")
-        self.search_gallery_search_button = page.locator("form#gallery-search button")
+        self.search_gallery_searchbox = page.locator("form#gallery-search input[name='q']")
+        self.search_gallery_search_button = page.locator(
+            "form#gallery-search button.search-button")
         self.media_file = lambda media_file_name: page.locator(
             f"ol#media-list li a[title='{media_file_name}']")
 

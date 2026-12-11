@@ -1,9 +1,13 @@
+{# The gallery page sets "show_titles" for its grid. The editor's image picker doesn't. #}
 {% if media_list.object_list %}
-  <ol id="media-list" class="media-list">
+  <ol id="media-list" class="{{ 'media-grid' if show_titles else 'media-list' }}">
     {% for m in media_list.object_list %}
       <li>
         <a href="{{ m.get_absolute_url() }}" title="{{ m.title }}">
           <img src="{{ m.thumbnail_url_if_set() }}" alt="{{ m.title }}" />
+          {% if show_titles %}
+            <span class="media-title" dir="auto">{{ m.title }}</span>
+          {% endif %}
         </a>
       </li>
     {% endfor %}

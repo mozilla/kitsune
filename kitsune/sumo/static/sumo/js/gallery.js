@@ -58,6 +58,42 @@ function lockKnowledgeBaseChoice(form, locked) {
   }
 }
 
+// A form reset would restore a loaded draft's choice, not the gallery being viewed.
+function resetKnowledgeBaseChoice(form) {
+  var choice = knowledgeBaseChoice(form);
+  if (choice) {
+    choice.value = choice.dataset.default;
+  }
+}
+
+// Changing a filter menu reloads the list.
+document.querySelectorAll('#gallery-search select').forEach(function (select) {
+  select.addEventListener('change', function () {
+    select.form.requestSubmit();
+  });
+});
+
+// Returns the address for the chosen filters, leaving out any still at its default.
+export function galleryFilterUrl(form) {
+  var params = new URLSearchParams();
+  Array.from(form.elements).forEach(function (field) {
+    if (field.name && field.value !== (field.dataset.default || '')) {
+      params.append(field.name, field.value);
+    }
+  });
+  var query = params.toString();
+  var url = form.getAttribute('action');
+  return query ? url + '?' + query : url;
+}
+
+// A plain submit would put every filter in the address, even the empty ones.
+document.querySelectorAll('#gallery-search').forEach(function (form) {
+  form.addEventListener('submit', function (event) {
+    event.preventDefault();
+    window.location.assign(galleryFilterUrl(form));
+  });
+});
+
 document.addEventListener('DOMContentLoaded', function () {
   var mediaTypeSelect = document.getElementById('media-type-select');
   if (mediaTypeSelect) {
@@ -462,6 +498,9 @@ export var GalleryUpload = {
       form.querySelectorAll('.metadata').forEach(function (el) {
         el.style.display = 'none';
       });
+      if (form.classList.contains('draft')) {
+        resetKnowledgeBaseChoice(form);
+      }
       form.classList.remove('draft');
       lockKnowledgeBaseChoice(form, false);
     }
@@ -573,6 +612,7 @@ export var GalleryUpload = {
     });
     // Reset the form.
     self.forms.image.reset();
+    resetKnowledgeBaseChoice(self.forms.image);
   },
 };
 
@@ -581,6 +621,7 @@ GalleryUpload.init();
 
 if (galleryModal) {
   new KBox(galleryModal, {
+    container: document.body,
     position: 'none',
     preOpen: function () {
       originalPosX = window.scrollX;
