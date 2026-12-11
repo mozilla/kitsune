@@ -193,4 +193,4 @@ class SupportCoverageFactory(factory.django.DjangoModelFactory):
     contract = factory.SubFactory(SupportContractFactory)
     product = factory.SubFactory(ProductFactory)
     zendesk_config = factory.SubFactory(ZendeskConfigFactory)
-    zendesk_product_value = factory.LazyAttribute(lambda coverage: coverage.product.slug)
+    zendesk_product_value = "firefox-enterprise"

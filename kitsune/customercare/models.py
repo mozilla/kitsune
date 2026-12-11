@@ -18,12 +18,29 @@ from kitsune.products.models import OSArchitecture, OSFamily, Product, ProductSu
 from kitsune.sumo.models import ModelBase
 from kitsune.sumo.sanitize import RESTRICTED_HTML_ATTRIBUTES, RESTRICTED_HTML_TAGS, clean
 
-# Products whose Zendesk product value differs from their slug.
-ZENDESK_PRODUCT_VALUES = {
-    "mozilla-vpn": "firefox-private-network-vpn",
-    "mobile": "firefox-android",
-    "ios": "firefox-ios",
+# All valid Zendesk product field values with related product information.
+ZENDESK_PRODUCTS: dict[str, dict[str, str | None]] = {
+    "mozilla-account": {"name": "Mozilla Account", "slug": "mozilla-account"},
+    "firefox-private-network-vpn": {"name": "Mozilla VPN", "slug": "mozilla-vpn"},
+    "relay": {"name": "Firefox Relay", "slug": "relay"},
+    "monitor": {"name": "Mozilla Monitor", "slug": "monitor"},
+    "mdn-plus": {"name": "MDN Plus", "slug": "mdn-plus"},
+    "vpn_relay_bundle": {"name": "VPN + Relay Bundle", "slug": None},
+    "firefox-android": {"name": "Firefox for Android", "slug": "mobile"},
+    "firefox-ios": {"name": "Firefox for iOS", "slug": "ios"},
+    "firefox": {"name": "Firefox", "slug": "firefox"},
+    "firefox-enterprise": {"name": "Firefox Enterprise", "slug": "firefox-enterprise"},
+    "thunderbird": {"name": "Thunderbird", "slug": "thunderbird"},
+    "thunderbird-android": {"name": "Thunderbird for Android", "slug": "thunderbird-android"},
 }
+
+
+def zendesk_value_for(product):
+    """Return the Zendesk product value for a SUMO product."""
+    for value, details in ZENDESK_PRODUCTS.items():
+        if details["slug"] == product.slug:
+            return value
+    return product.slug
 
 
 class MissingTicketContext(Exception):
@@ -44,7 +61,7 @@ def accepted_context_for(product, zendesk_config, coverage=None, *, topics=None)
     context = {
         "form_id": zendesk_config.ticket_form_id,
         "brand_id": zendesk_config.brand_id,
-        "product_value": ZENDESK_PRODUCT_VALUES.get(product.slug, product.slug),
+        "product_value": zendesk_value_for(product),
         "skip_spam": zendesk_config.skip_spam_moderation,
         "automation_tags": automation_tags,
     }
