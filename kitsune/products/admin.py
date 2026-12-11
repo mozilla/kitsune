@@ -5,12 +5,14 @@ from django.conf import settings
 from django.contrib import admin
 from django.contrib.admin.utils import unquote
 from django.contrib.admin.widgets import FilteredSelectMultiple
+from django.db.models.fields import BLANK_CHOICE_DASH
 from django.db.models.query import QuerySet
 from django.forms.models import BaseInlineFormSet
 from django.http import HttpRequest
 from django.utils.html import format_html
 from django.utils.translation import gettext_lazy as _lazy
 
+from kitsune.customercare.models import ZENDESK_PRODUCTS
 from kitsune.groups.membership import lock_enterprise_hierarchy
 from kitsune.groups.models import GroupProfile
 from kitsune.groups.onboarding import link_zendesk_organization
@@ -31,6 +33,10 @@ from kitsune.products.models import (
     ZendeskTopic,
     ZendeskTopicConfiguration,
 )
+
+ZENDESK_PRODUCT_CHOICES = [
+    (value, f"{details['name']} ({value})") for value, details in ZENDESK_PRODUCTS.items()
+]
 
 
 class DictOnlyJSONField(forms.JSONField):
@@ -587,8 +593,13 @@ class SupportCoverageInlineFormSet(BaseInlineFormSet):
             )
 
 
+class SupportCoverageForm(forms.ModelForm):
+    zendesk_product_value = forms.ChoiceField(choices=BLANK_CHOICE_DASH + ZENDESK_PRODUCT_CHOICES)
+
+
 class SupportCoverageInline(admin.TabularInline):
     model = SupportCoverage
+    form = SupportCoverageForm
     formset = SupportCoverageInlineFormSet
     extra = 1
     min_num = 1
