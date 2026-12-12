@@ -21,7 +21,7 @@ repos:
     hooks:
       - id: prettier
         additional_dependencies:
-          - prettier@3.10.1
+          - prettier@3.10.2
           - prettier-plugin-svelte@4.2.0
         files: "^svelte/"
   - repo: local
@@ -57,13 +57,13 @@ repos:
     hooks:
       - id: mypy
         additional_dependencies:
-          - boto3-stubs==1.44.16
+          - boto3-stubs==1.44.21
           - types-redis==4.6.0.20241004
           - types-requests==2.33.0.20261030
           - types-python-dateutil==2.9.0.20261122
           - types-simplejson==4.3.0.20261112
-          - types-PyYAML==6.0.12.20261122
-          - types-Markdown==3.11.4.20261128
+          - types-PyYAML==6.0.12.20261206
+          - types-Markdown==3.11.4.20261206
         files: "^kitsune/"
         exclude: "/migrations/"
   - repo: https://github.com/pre-commit/mirrors-eslint
@@ -74,9 +74,9 @@ repos:
         exclude: "webpack/.*|webpack\\..*\\.js"
         additional_dependencies:
           - eslint@10.16.0
-          - eslint-plugin-import-x@4.18.1
+          - eslint-plugin-import-x@4.19.0
   - repo: https://github.com/thibaudcolas/pre-commit-stylelint
-    rev: v18.1.0
+    rev: v18.2.0
     hooks:
       - id: stylelint
         language_version: "22.23.3"
@@ -85,7 +85,7 @@ repos:
           - stylelint@18.2.0
           - stylelint-config-recommended-scss@18.0.0
           - stylelint-order@9.0.0
-          - "@stylistic/stylelint-plugin@6.0.1"
+          - "@stylistic/stylelint-plugin@6.0.2"
           - stylelint-scss@7.5.0
           - postcss-html@2.0.1
           - postcss-scss@4.0.9
