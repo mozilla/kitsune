@@ -62,7 +62,7 @@ class ContractAdminFixtures:
         coverage = coverage or SupportCoverage(
             product=self.product,
             zendesk_config=self.config,
-            zendesk_product_value="enterprise_browser",
+            zendesk_product_value="firefox-enterprise",
             includes_chat=True,
         )
         return {
@@ -126,7 +126,7 @@ class SupportContractAdminTests(ContractAdminFixtures, TestCase):
             self.coverage_row(
                 product=other_product.pk,
                 zendesk_config=other_config.pk,
-                zendesk_product_value="enterprise_bundle",
+                zendesk_product_value="vpn_relay_bundle",
                 includes_chat="",
             ),
         ]
@@ -140,8 +140,8 @@ class SupportContractAdminTests(ContractAdminFixtures, TestCase):
                 "product_id", "zendesk_config_id", "zendesk_product_value", "includes_chat"
             ),
             [
-                (self.product.pk, self.config.pk, "enterprise_browser", True),
-                (other_product.pk, other_config.pk, "enterprise_bundle", False),
+                (self.product.pk, self.config.pk, "firefox-enterprise", True),
+                (other_product.pk, other_config.pk, "vpn_relay_bundle", False),
             ],
         )
 
@@ -154,7 +154,7 @@ class SupportContractAdminTests(ContractAdminFixtures, TestCase):
             name="Renewed agreement",
             languages=["el", "de"],
         )
-        data["coverages-0-zendesk_product_value"] = "renewed_browser"
+        data["coverages-0-zendesk_product_value"] = "firefox"
         response = self.client.post(
             self.change_url(contract), {**data, "coverages-0-product": ProductFactory().pk}
         )
@@ -166,7 +166,7 @@ class SupportContractAdminTests(ContractAdminFixtures, TestCase):
         self.assertEqual(contract.name, "Renewed agreement")
         self.assertEqual(contract.languages, ["de", "el"])
         self.assertEqual(coverage.product, self.product)
-        self.assertEqual(coverage.zendesk_product_value, "renewed_browser")
+        self.assertEqual(coverage.zendesk_product_value, "firefox")
 
     def test_invalid_period_and_non_company_choices_are_field_errors(self):
         unrelated = GroupProfileFactory()
