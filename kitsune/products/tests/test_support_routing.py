@@ -16,6 +16,7 @@ from kitsune.products.routing import (
     ChatSupport,
     EnterpriseSupport,
     SupportAction,
+    get_subscriber_support_products,
     route_support,
 )
 from kitsune.products.tests import (
@@ -163,6 +164,37 @@ class SupportRoutingTests(TestCase):
                 product_support = route_support(request, self.product).product_support
                 self.assertEqual(product_support.support_type, expected)
                 self.assertFalse(product_support.can_switch)
+
+    def test_get_subscriber_support_products(self):
+        zendesk_config = ZendeskConfigFactory()
+        config = ProductSupportConfigFactory(product=self.product, zendesk_config=zendesk_config)
+        subscriber = UserFactory()
+        subscriber.profile.products.add(self.product)
+        for name, user, changes, expected in (
+            ("subscriber", subscriber, {}, [self.product]),
+            ("non-subscriber", self.user, {}, []),
+            ("anonymous", AnonymousUser(), {}, []),
+            ("gate off", subscriber, {"subscription_only": False}, []),
+            ("inactive config", subscriber, {"is_active": False}, []),
+            (
+                "forum only",
+                subscriber,
+                {"zendesk_config": None, "forum_config": AAQConfigFactory()},
+                [],
+            ),
+        ):
+            with self.subTest(name):
+                fields = {
+                    "subscription_only": True,
+                    "is_active": True,
+                    "zendesk_config": zendesk_config,
+                    "forum_config": None,
+                    **changes,
+                }
+                for field, value in fields.items():
+                    setattr(config, field, value)
+                config.save()
+                self.assertEqual(get_subscriber_support_products(user), expected)
 
 
 class EnterpriseSupportRoutingTests(TestCase):

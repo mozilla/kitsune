@@ -41,7 +41,12 @@ from kitsune.flagit.models import FlaggedObject
 from kitsune.flagit.views import get_hierarchical_topics
 from kitsune.products import get_product_redirect_response
 from kitsune.products.models import Product, ProductSupportConfig, Topic, TopicSlugHistory
-from kitsune.products.routing import ENTERPRISE_SUPPORT, SupportAction, route_support
+from kitsune.products.routing import (
+    ENTERPRISE_SUPPORT,
+    SupportAction,
+    get_subscriber_support_products,
+    route_support,
+)
 from kitsune.products.utils import get_professional_support_products
 from kitsune.questions import config
 from kitsune.questions.events import QuestionReplyEvent, QuestionSolvedEvent
@@ -1060,6 +1065,12 @@ def aaq(request, product_slug=None, step=1, is_loginless=False):
             data=request.POST or None,
         )
         context["form"] = form
+        # A subscriber may be asking here about a product that has its own support team.
+        context["subscriber_support_products"] = [
+            subscribed
+            for subscribed in get_subscriber_support_products(request.user)
+            if subscribed != product
+        ]
 
         if form.is_valid() and not is_ratelimited(request, "aaq-day", "5/d"):
             question = form.save(

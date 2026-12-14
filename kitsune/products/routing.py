@@ -233,6 +233,20 @@ class SupportRoute:
         return False
 
 
+def get_subscriber_support_products(user):
+    """Return the subscribers-only products whose support team the user can contact."""
+    if not user.is_authenticated:
+        return []
+    return list(
+        user.profile.products.filter(
+            is_archived=False,
+            support_configs__is_active=True,
+            support_configs__subscription_only=True,
+            support_configs__zendesk_config__isnull=False,
+        )
+    )
+
+
 def route_support(request, product) -> SupportRoute:
     if not hasattr(request, "_support_routes"):
         request._support_routes = {}
