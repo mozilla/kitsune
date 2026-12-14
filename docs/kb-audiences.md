@@ -55,6 +55,9 @@ everyone but their creators, reviewers in the locale, and Staff.
   a Django group removes its grant, which only narrows access.
 - Access follows group membership, not contract status: leaving a company's groups ends it.
 - Making a private article public exposes its whole history.
+- Changing an article's KBs in *Edit article metadata* names what would stop showing: the
+  images and included articles of it and its translations, and the articles that include it
+  or a translation. It saves only once confirmed.
 
 ```
 default (public)          "Clear the cache"
