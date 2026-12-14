@@ -1297,6 +1297,7 @@ ALLOW_LINKS_FROM = [
     *MOZILLA_DOMAINS,
     "webcompat.com",
     "mozillazine.org",
+    "jeffersonscher.com",
     "support.google.com",
     "microsoft.com",
     "apple.com",
