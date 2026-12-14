@@ -1,6 +1,7 @@
 from datetime import timedelta
 from unittest.mock import patch
 
+from django.contrib.messages import WARNING, get_messages
 from django.utils import timezone
 from pyquery import PyQuery as pq
 
@@ -445,20 +446,42 @@ class EnterpriseTicketTests(TestCase):
                 self.assertEqual(step2.status_code, 200)
                 self.assertEqual(pq(step2.content)(".aaq-widget a").attr("href"), self.url)
 
-    def test_uncovered_non_subscriber_keeps_redirect_or_hide(self):
+    def test_subscription_gate_sends_visitors_away(self):
         self.user.groups.clear()
         self.support_config.subscription_only = True
-        self.support_config.save()
-        self.assertEqual(self.client.get(self.url).status_code, 404)
-
+        step2 = reverse("questions.aaq_step2", args=[self.product.slug])
         redirect_product = ProductFactory()
-        self.support_config.unsubscribed_redirect_product = redirect_product
-        self.support_config.save()
-        self.assertRedirects(
-            self.client.get(self.url),
-            reverse("questions.aaq_step2", args=[redirect_product.slug]),
-            fetch_redirect_response=False,
-        )
+        # Step 3 has its own sign-in check, so only step 2 reaches the gate signed out.
+        for name, user, redirect, url, expected_url, levels in (
+            ("signed out", None, None, step2, f"{reverse('users.login')}?next={step2}", []),
+            (
+                "not a subscriber",
+                self.user,
+                None,
+                self.url,
+                reverse("products.product", args=[self.product.slug]),
+                [WARNING],
+            ),
+            (
+                "not a subscriber, with a redirect product",
+                self.user,
+                redirect_product,
+                self.url,
+                reverse("questions.aaq_step2", args=[redirect_product.slug]),
+                [WARNING],
+            ),
+        ):
+            with self.subTest(name):
+                self.support_config.unsubscribed_redirect_product = redirect
+                self.support_config.save()
+                # Logging out also drops messages left over from the last case.
+                self.client.logout()
+                if user:
+                    self.client.force_login(user)
+                response = self.client.get(url)
+                self.assertRedirects(response, expected_url, fetch_redirect_response=False)
+                shown = [message.level for message in get_messages(response.wsgi_request)]
+                self.assertEqual(shown, levels)
 
     @patch("kitsune.questions.views.is_ratelimited")
     def test_each_origin_has_its_own_daily_limit(self, ratelimited):

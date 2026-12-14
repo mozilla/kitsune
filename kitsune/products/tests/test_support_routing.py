@@ -138,7 +138,20 @@ class SupportRoutingTests(TestCase):
                 ProductSupportConfig.SUPPORT_TYPE_REDIRECT,
             ),
             ("non-subscriber", self.user, True, None, ProductSupportConfig.SUPPORT_TYPE_HIDE),
-            ("anonymous", AnonymousUser(), True, None, ProductSupportConfig.SUPPORT_TYPE_HIDE),
+            (
+                "anonymous",
+                AnonymousUser(),
+                True,
+                None,
+                ProductSupportConfig.SUPPORT_TYPE_REQUIRE_LOGIN,
+            ),
+            (
+                "anonymous with a redirect product",
+                AnonymousUser(),
+                True,
+                ProductFactory(),
+                ProductSupportConfig.SUPPORT_TYPE_REQUIRE_LOGIN,
+            ),
             ("gate off", self.user, False, None, ProductSupportConfig.SUPPORT_TYPE_ZENDESK),
         ):
             with self.subTest(name):
@@ -509,7 +522,10 @@ class SupportPresentationTests(TestCase):
                 product=self.vpn,
                 contract=SupportContractFactory(company=renewed_company, **period),
             )
-        vpn_hidden = {"current_support_type": ProductSupportConfig.SUPPORT_TYPE_HIDE}
+        vpn_require_login = {
+            "current_support_type": ProductSupportConfig.SUPPORT_TYPE_REQUIRE_LOGIN,
+            "product_slug": self.vpn.slug,
+        }
         vpn_ticket = self.presented(self.vpn, "zendesk")
         forum = self.presented(self.forum_product, "forum")
         forum_enterprise = self.presented(self.forum_product, "zendesk", can_switch=True)
@@ -517,7 +533,7 @@ class SupportPresentationTests(TestCase):
         covered_products = [self.vpn, self.forum_product, self.unconfigured]
         covered_contexts = (vpn_ticket, forum_enterprise, unconfigured_enterprise)
         for persona, user, products, contexts in (
-            ("anonymous", AnonymousUser(), [], (vpn_hidden, forum, {})),
+            ("anonymous", AnonymousUser(), [], (vpn_require_login, forum, {})),
             ("subscriber", self.user(subscribed=True), [], (vpn_ticket, forum, {})),
             ("company member", self.user(self.company), covered_products, covered_contexts),
             (

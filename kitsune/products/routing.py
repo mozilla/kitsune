@@ -133,6 +133,11 @@ class SupportRoute:
             return ProductSupport(config=config)
 
         if not config.admits(self.request.user):
+            if not self.request.user.is_authenticated:
+                # A subscription can only be checked after sign-in.
+                return ProductSupport(
+                    config=config, support_type=ProductSupportConfig.SUPPORT_TYPE_REQUIRE_LOGIN
+                )
             if config.unsubscribed_redirect_product_id:
                 return ProductSupport(
                     config=config,
