@@ -103,6 +103,7 @@ def retrieve(
     excluded_family_ids: Collection[str] = (),
     included_family_ids: Collection[str] | None = None,
     restricted_only: bool = False,
+    has_answers: bool = True,
 ) -> RetrievalResult[AuthorizedCandidate]:
     """Retrieve candidates and authorize every selected KB source against the primary DB."""
     if not is_nonnegative_int(authorization_overfetch):
@@ -144,6 +145,7 @@ def retrieve(
         excluded_family_ids=excluded_family_ids,
         included_family_ids=included_family_ids,
         restricted_only=restricted_only,
+        has_answers=has_answers,
     )
     return authorize_candidates(
         result,

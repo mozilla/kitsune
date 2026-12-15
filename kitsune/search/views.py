@@ -29,9 +29,11 @@ from kitsune.sumo.utils import (
     get_aaq_context,
     get_aaq_url,
     has_support_action,
+    in_staff_group,
     mark_private,
     paginate,
 )
+from kitsune.users.utils import user_is_contributor
 from kitsune.wiki.facets import documents_for
 from kitsune.wiki.managers import effective_group_ids, has_private_kb_access
 from kitsune.wiki.models import Audience
@@ -135,6 +137,8 @@ def simple_search(request):
     # get product and product titles
     product, product_titles = _get_product_title(cleaned["product"])
 
+    has_answers = cleaned["replies"] != "none"
+
     hybrid = None
     # The form still accepts the legacy discussion value, which retrieval does not index.
     use_hybrid = waffle.switch_is_active("retrieval-hybrid-search") and (
@@ -158,6 +162,7 @@ def simple_search(request):
             page=page_number,
             knowledge_base=knowledge_base,
             with_private_block=has_private_kb_access(request.user),
+            has_answers=has_answers,
         )
         page = None
         results = list(hybrid.results)
@@ -176,7 +181,11 @@ def simple_search(request):
         if cleaned["w"] & constants.WHERE_WIKI:
             search.add(WikiSearch(query=cleaned["q"], locale=language, product=product))
         if cleaned["w"] & constants.WHERE_SUPPORT:
-            search.add(QuestionSearch(query=cleaned["q"], locale=language, product=product))
+            search.add(
+                QuestionSearch(
+                    query=cleaned["q"], locale=language, product=product, has_answers=has_answers
+                )
+            )
 
         page = paginate(
             request,
@@ -229,6 +238,16 @@ def simple_search(request):
             for kb in knowledge_bases
         ],
         "kb": knowledge_base.slug if knowledge_base else None,
+        "replies": cleaned["replies"] or None,
+        "show_replies_filter": (
+            knowledge_base is None
+            and bool(cleaned["w"] & constants.WHERE_SUPPORT)
+            and (
+                request.user.is_superuser
+                or user_is_contributor(request.user)
+                or in_staff_group(request.user)
+            )
+        ),
         "private_block": hybrid.private_block if hybrid else (),
         "private_block_heading": hybrid.private_block_heading if hybrid else None,
     }

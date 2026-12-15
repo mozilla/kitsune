@@ -75,8 +75,15 @@ def same_base_index(a, b):
     return a.split("_")[:-1] == b.split("_")[:-1]
 
 
-def build_question_search_query(*, locale, lexical_query, product_id=None, exclude_archived=False):
-    """Apply the shared AAQ eligibility filters to a rendered lexical query."""
+def build_question_search_query(
+    *, locale, lexical_query, product_id=None, exclude_archived=False, has_answers=True
+):
+    """
+    Apply the shared AAQ eligibility filters to a rendered lexical query.
+
+    Only questions with replies match.
+    When "has_answers" is False, only questions with no replies match.
+    """
     filters = [
         DSLQ("term", _index=QuestionDocument.Index.read_alias),
         DSLQ("exists", field=f"question_title.{locale}"),
@@ -84,7 +91,7 @@ def build_question_search_query(*, locale, lexical_query, product_id=None, exclu
             "range",
             question_created={"gte": datetime.now(UTC) - timedelta(days=QUESTION_DAYS_DELTA)},
         ),
-        DSLQ("term", question_has_answers=True),
+        DSLQ("term", question_has_answers=has_answers),
     ]
     if exclude_archived:
         filters.append(DSLQ("term", question_is_archived=False))
@@ -105,6 +112,7 @@ class QuestionSearch(SumoSearch):
 
     locale: str = "en-US"
     product: Product | None = None
+    has_answers: bool = True
 
     def get_index(self):
         return QuestionDocument.Index.read_alias
@@ -185,6 +193,7 @@ class QuestionSearch(SumoSearch):
             lexical_query=self.build_query(),
             product_id=self.product.id if self.product else None,
             exclude_archived=self.is_simple_search(),
+            has_answers=self.has_answers,
         )
 
     def make_result(self, hit):

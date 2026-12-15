@@ -14,12 +14,19 @@ from kitsune.products.tests import (
     ProductSupportConfigFactory,
     ZendeskConfigFactory,
 )
-from kitsune.questions.tests import AAQConfigFactory, QuestionLocaleFactory
+from kitsune.questions.tests import (
+    AAQConfigFactory,
+    AnswerFactory,
+    QuestionFactory,
+    QuestionLocaleFactory,
+)
+from kitsune.search.documents import QuestionDocument
 from kitsune.search.hybrid import HybridSearchResults
 from kitsune.search.search import QuestionSearch, WikiSearch
 from kitsune.search.tests import ElasticTestCase
 from kitsune.sumo.tests import TestCase
 from kitsune.sumo.urlresolvers import reverse
+from kitsune.users.tests import ContributorFactory, GroupFactory, UserFactory
 
 HYBRID_DOCUMENT = {
     "type": "document",
@@ -304,6 +311,48 @@ class TestHybridSearchSwitch(TestCase):
         self.assertIn("q=firefox", response.url)
         self.assertIn("w=1", response.url)
         self.assertIn("page=1", response.url)
+
+
+@override_settings(CELERY_TASK_ALWAYS_EAGER=True)
+class TestRepliesFilter(ElasticTestCase):
+    def test_picks_questions_by_whether_they_have_replies(self):
+        AnswerFactory(question=QuestionFactory(title="printer answered"))
+        QuestionFactory(title="printer unanswered")
+        QuestionDocument._index.refresh()
+
+        url = reverse("search", locale="en-US")
+        cases = (("", "printer answered"), ("&replies=none", "printer unanswered"))
+        # w=2 searches questions only, so hybrid search needs no article data.
+        for hybrid in (False, True):
+            for replies, expected in cases:
+                with (
+                    self.subTest(hybrid=hybrid, replies=replies),
+                    override_switch("retrieval-hybrid-search", active=hybrid),
+                ):
+                    response = self.client.get(f"{url}?format=json&q=printer&w=2{replies}")
+                    self.assertEqual(response.status_code, 200)
+                    self.assertEqual(
+                        [result["title"] for result in response.json()["results"]], [expected]
+                    )
+
+    def test_is_offered_to_contributors_and_staff_on_searches_with_questions(self):
+        url = reverse("search", locale="en-US")
+        cases = (
+            ("signed out", None, 3, 0),
+            ("regular user", UserFactory(), 3, 0),
+            ("contributor", ContributorFactory(), 3, 2),
+            ("superuser", UserFactory(is_superuser=True), 3, 2),
+            ("Staff group", UserFactory(groups=[GroupFactory(name=settings.STAFF_GROUP)]), 3, 2),
+            ("contributor, articles only", ContributorFactory(), 1, 0),
+        )
+        for viewer, user, where, links in cases:
+            with self.subTest(viewer=viewer):
+                self.client.logout()
+                if user:
+                    self.client.force_login(user)
+                response = self.client.get(f"{url}?q=printer&w={where}")
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(pq(response.content)("#replies-filter a").length, links)
 
 
 class LegacyResultTests(SimpleTestCase):

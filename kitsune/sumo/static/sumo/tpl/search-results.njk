@@ -41,6 +41,23 @@
         {% endfor %}
       </ul>
       </nav>
+      {% if show_replies_filter %}
+      <h3 class="sidebar-subheading">{{ _('Filter by replies') }}</h3>
+      <nav class="sidebar-nav">
+      <ul id="replies-filter" class="search-filter sidebar-nav--list">
+        <li>
+          <a href="#" {% if not replies %}class="selected"{% endif %} data-instant-search-unset-params="replies&page" data-instant-search="link">
+            {{ _('With replies') }}
+          </a>
+        </li>
+        <li>
+          <a href="#" {% if replies == 'none' %}class="selected"{% endif %} data-instant-search-set-params="replies=none" data-instant-search-unset-params="page" data-instant-search="link">
+            {{ _('No replies') }}
+          </a>
+        </li>
+      </ul>
+      </nav>
+      {% endif %}
     </aside>
 
     <main class="sumo-l-two-col--main" id="search-results-list">

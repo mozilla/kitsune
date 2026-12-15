@@ -155,7 +155,8 @@
       {% endfor %}
     </ul>
   {% endif %}
-  {% set base_product_url = base_product_url|urlparams(kb=kb) %}
+  {% set base_product_url = base_product_url|urlparams(kb=kb, replies=replies) %}
+  <h3 class="sidebar-subheading">{{ _('Filter by product') }}</h3>
   <ul id="product-filter" class="search-filter sidebar-nav">
     <li {{ product|class_selected(None) }}>
       <a href="{{ base_product_url|urlparams(all_products=1) }}">
@@ -170,5 +171,20 @@
       </li>
     {% endfor %}
   </ul>
+  {% if show_replies_filter %}
+    {% set base_replies_url = base_product_url|urlparams(
+         replies=None,
+         product=product.slug if product else None,
+         all_products=1 if search_form.cleaned_data.all_products else None) %}
+    <h3 class="sidebar-subheading">{{ _('Filter by replies') }}</h3>
+    <ul id="replies-filter" class="search-filter sidebar-nav">
+      <li {{ replies|class_selected(None) }}>
+        <a href="{{ base_replies_url }}">{{ _('With replies') }}</a>
+      </li>
+      <li {{ replies|class_selected('none') }}>
+        <a href="{{ base_replies_url|urlparams(replies='none') }}">{{ _('No replies') }}</a>
+      </li>
+    </ul>
+  {% endif %}
   {{ for_contributors_sidebar(user, settings.WIKI_DEFAULT_LANGUAGE) }}
 {% endblock %}

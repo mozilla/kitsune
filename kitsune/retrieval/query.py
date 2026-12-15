@@ -284,6 +284,7 @@ def _aaq_clause(
     product_id: int | None,
     default_operator: DefaultOperator,
     minimum_should_match: str | None,
+    has_answers: bool = True,
 ) -> Query:
     search = QuestionSearch(locale=locale)
     lexical_query = _render(
@@ -305,6 +306,7 @@ def _aaq_clause(
             lexical_query=lexical_query,
             product_id=product_id,
             exclude_archived=search.is_simple_search(parsed),
+            has_answers=has_answers,
         ),
     )
 
@@ -321,6 +323,7 @@ def build_lexical_clauses(
     restricted_only: bool = False,
     default_operator: DefaultOperator = "AND",
     minimum_should_match: str | None = None,
+    has_answers: bool = True,
 ) -> LexicalClauses:
     """Parse once and build concrete lexical clauses for the requested sources."""
     source_set = frozenset(sources)
@@ -365,6 +368,7 @@ def build_lexical_clauses(
             product_id=product_id,
             default_operator=default_operator,
             minimum_should_match=minimum_should_match,
+            has_answers=has_answers,
         )
 
     return LexicalClauses(
@@ -433,6 +437,7 @@ def _build_retriever(
     excluded_family_ids: Collection[str] = (),
     included_family_ids: Collection[str] | None = None,
     restricted_only: bool = False,
+    has_answers: bool = True,
 ) -> dict:
     """Build the private native retriever tree used by serving and evaluation."""
     bounds = {
@@ -472,6 +477,7 @@ def _build_retriever(
             restricted_only=restricted_only,
             default_operator=default_operator,
             minimum_should_match=minimum_should_match,
+            has_answers=has_answers,
         )
         requested = [
             clause
@@ -576,6 +582,7 @@ def _retrieve_unvalidated(
     included_family_ids: Collection[str] | None = None,
     restricted_only: bool = False,
     family_distribution_size: int | None = None,
+    has_answers: bool = True,
 ) -> RetrievalResult[UnvalidatedCandidate]:
     """Execute one bounded search and return evidence that still requires authorization."""
     if not is_positive_int(page_size):
@@ -624,6 +631,7 @@ def _retrieve_unvalidated(
         excluded_family_ids=excluded_family_ids,
         included_family_ids=included_family_ids,
         restricted_only=restricted_only,
+        has_answers=has_answers,
     )
 
     mode: RetrievalMode = (

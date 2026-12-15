@@ -100,6 +100,7 @@ def run_hybrid_search(
     page: int,
     knowledge_base: Audience | None = None,
     with_private_block: bool = False,
+    has_answers: bool = True,
 ) -> HybridSearchResults:
     """
     Run one bounded retrieval request, two with "with_private_block", and return current
@@ -205,6 +206,7 @@ def run_hybrid_search(
                 if settings.RETRIEVAL_LEXICAL_DEFAULT_OPERATOR == "OR"
                 else None
             ),
+            "has_answers": has_answers,
         }
         retrievals = []
         block_candidates: tuple[AuthorizedCandidate, ...] = ()

@@ -34,6 +34,8 @@ class SimpleSearchForm(BaseSearchForm):
     all_products = forms.BooleanField(required=False)
     language = forms.CharField(required=False)
     kb = forms.CharField(required=False)
+    # "none" shows only the questions that nobody has replied to yet.
+    replies = forms.ChoiceField(required=False, choices=(("none", "none"),))
 
     product = forms.MultipleChoiceField(
         required=False, label=_lazy("Relevant to"), widget=forms.CheckboxSelectMultiple()
