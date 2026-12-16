@@ -11,10 +11,10 @@ from django.utils.dateparse import parse_datetime
 from zenpy.lib.exception import APIException, RecordNotFoundException
 
 from kitsune.customercare.models import (
+    CompanyIdentity,
     MissingTicketContext,
     SupportTicket,
     TicketHeld,
-    ZendeskOrganization,
     accepted_context_for,
 )
 from kitsune.customercare.zendesk import ZendeskClient
@@ -323,7 +323,7 @@ def send_support_ticket_to_zendesk(submission: SupportTicket) -> bool:
         }
         if submission.origin == SupportTicket.Origin.ENTERPRISE:
             organization_id = (
-                ZendeskOrganization.objects.filter(
+                CompanyIdentity.objects.filter(
                     external_id=context["company"]["external_id"],
                     group_profile_id=submission.org_group_id,
                 )

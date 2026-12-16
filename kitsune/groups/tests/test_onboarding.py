@@ -11,7 +11,7 @@ from django.test import TransactionTestCase, override_settings
 from pyquery import PyQuery as pq
 from zenpy.lib.exception import APIException, RatelimitBudgetExceeded
 
-from kitsune.customercare.models import ZendeskOrganization
+from kitsune.customercare.models import CompanyIdentity
 from kitsune.customercare.zendesk import ZendeskProvisioningConflict
 from kitsune.groups import membership
 from kitsune.groups.models import GroupProfile
@@ -51,7 +51,7 @@ class EnterpriseCompanyTests(TestCase):
         )
 
     def _assert_rejected_creation(self, exception=ValidationError, **kwargs):
-        models = (Group, GroupProfile, ZendeskOrganization)
+        models = (Group, GroupProfile, CompanyIdentity)
         before = [model.objects.count() for model in models]
         with self.assertRaises(exception) as raised:
             self._create(**kwargs)
@@ -79,7 +79,7 @@ class EnterpriseCompanyTests(TestCase):
         self.assertQuerySetEqual(company.visible_to_groups.all(), [allowed_group])
         self.assertFalse(company.group.user_set.exists())
         self.assertFalse(company.leaders.exists())
-        mapping = ZendeskOrganization.objects.get(group_profile=company)
+        mapping = CompanyIdentity.objects.get(group_profile=company)
         self.assertIsNone(mapping.zendesk_id)
         self.assertIsNotNone(mapping.external_id)
 
@@ -107,7 +107,7 @@ class EnterpriseCompanyTests(TestCase):
                 self._assert_rejected_creation(PermissionDenied, actor=actor)
                 with self.assertRaises(PermissionDenied):
                     configure_enterprise_company(actor=actor, company=company)
-        self.assertFalse(ZendeskOrganization.objects.filter(group_profile=company).exists())
+        self.assertFalse(CompanyIdentity.objects.filter(group_profile=company).exists())
 
     def test_staff_superuser_needs_no_root_membership(self):
         actor = UserFactory(is_staff=True, is_superuser=True)
@@ -129,7 +129,7 @@ class EnterpriseCompanyTests(TestCase):
                     get_enterprise_company(self.root, pk=candidate.pk)
                 with self.assertRaises(Http404):
                     configure_enterprise_company(actor=self.actor, company=candidate)
-        self.assertFalse(ZendeskOrganization.objects.exists())
+        self.assertFalse(CompanyIdentity.objects.exists())
 
     def test_company_lookup_respects_sibling_visibility(self):
         company = self._child()
@@ -196,7 +196,7 @@ class EnterpriseCompanyTests(TestCase):
         self._assert_rejected_creation(PermissionDenied)
         with self.assertRaises(PermissionDenied):
             configure_enterprise_company(actor=self.actor, company=company)
-        self.assertFalse(ZendeskOrganization.objects.filter(group_profile=company).exists())
+        self.assertFalse(CompanyIdentity.objects.filter(group_profile=company).exists())
 
     def test_settings_preserve_company_identity_members_and_mapping(self):
         company = self._child()
@@ -204,13 +204,13 @@ class EnterpriseCompanyTests(TestCase):
         company.leaders.add(member)
         identity = (company.group_id, company.slug, company.path)
         configure_enterprise_company(actor=self.actor, company=company)
-        mapping = ZendeskOrganization.objects.get(group_profile=company)
+        mapping = CompanyIdentity.objects.get(group_profile=company)
         configure_enterprise_company(actor=self.actor, company=company)
         company.refresh_from_db()
         self.assertEqual((company.group_id, company.slug, company.path), identity)
         self.assertQuerySetEqual(company.group.user_set.all(), [member])
         self.assertQuerySetEqual(company.leaders.all(), [member])
-        self.assertEqual(company.zendesk_organization.pk, mapping.pk)
+        self.assertEqual(company.identity.pk, mapping.pk)
 
     def test_canonical_remote_id_cannot_be_linked_to_second_company(self):
         with patch(
@@ -220,13 +220,13 @@ class EnterpriseCompanyTests(TestCase):
             error = self._assert_rejected_creation(
                 name="Second Company", zendesk_organization_id="123"
             )
-        self.assertEqual(first.zendesk_organization.zendesk_id, "123")
+        self.assertEqual(first.identity.zendesk_id, "123")
         self.assertEqual(error.error_dict["zendesk_organization_id"][0].code, "company_conflict")
-        self.assertEqual(ZendeskOrganization.objects.get(zendesk_id="123").group_profile, first)
+        self.assertEqual(CompanyIdentity.objects.get(zendesk_id="123").group_profile, first)
 
     def test_link_can_be_set_once_and_cannot_be_cleared_or_reassigned(self):
         company = self._create()
-        mapping = company.zendesk_organization
+        mapping = company.identity
         external_id = mapping.external_id
         with patch(
             "kitsune.groups.onboarding.ZendeskClient.validate_organization", return_value="123"
@@ -258,7 +258,7 @@ class EnterpriseCompanyTests(TestCase):
 
     def test_canonical_id_replay_preserves_company_mapping(self):
         company = self._create()
-        mapping = company.zendesk_organization
+        mapping = company.identity
         mapping.zendesk_id = "123"
         mapping.save()
         external_id = mapping.external_id
@@ -286,10 +286,10 @@ class EnterpriseCompanyTests(TestCase):
 
     def test_settings_recheck_link_after_remote_validation(self):
         company = self._child()
-        mapping = ZendeskOrganization.objects.create(group_profile=company)
+        mapping = CompanyIdentity.objects.create(group_profile=company)
 
         def validate_organization(_organization_id):
-            ZendeskOrganization.objects.filter(pk=mapping.pk).update(zendesk_id="456")
+            CompanyIdentity.objects.filter(pk=mapping.pk).update(zendesk_id="456")
             return "123"
 
         with patch(
@@ -334,7 +334,7 @@ class EnterpriseCompanyTests(TestCase):
                 configure_enterprise_company(
                     actor=self.actor, company=company, zendesk_organization_id="123"
                 )
-        self.assertFalse(ZendeskOrganization.objects.filter(group_profile=company).exists())
+        self.assertFalse(CompanyIdentity.objects.filter(group_profile=company).exists())
 
 
 @override_settings(
@@ -357,7 +357,7 @@ class EnterpriseCompanyConcurrencyTests(TransactionTestCase):
         company = GroupProfile.objects.add_child(
             self.root, create_kwargs={"group": GroupFactory()}
         )
-        mapping = ZendeskOrganization.objects.create(group_profile=company)
+        mapping = CompanyIdentity.objects.create(group_profile=company)
 
         def can_lock_company():
             try:
@@ -374,7 +374,7 @@ class EnterpriseCompanyConcurrencyTests(TransactionTestCase):
                             pk__in=(self.root.pk, company.pk)
                         )
                     )
-                    ZendeskOrganization.objects.select_for_update(nowait=True).get(pk=mapping.pk)
+                    CompanyIdentity.objects.select_for_update(nowait=True).get(pk=mapping.pk)
                 return True
             finally:
                 connections.close_all()
@@ -406,9 +406,7 @@ class EnterpriseCompanyConcurrencyTests(TransactionTestCase):
                             )
                             linked_company = company
                         self.assertEqual(
-                            ZendeskOrganization.objects.get(
-                                group_profile=linked_company
-                            ).zendesk_id,
+                            CompanyIdentity.objects.get(group_profile=linked_company).zendesk_id,
                             organization_id,
                         )
 
@@ -433,7 +431,7 @@ class EnterpriseCompanyConcurrencyTests(TransactionTestCase):
         company = GroupProfile.objects.get(group__name__iexact="Concurrent Company")
         self.assertIn(company.pk, results)
         self.assertEqual(GroupProfile.objects.get_parent(company), self.root)
-        self.assertEqual(ZendeskOrganization.objects.get().group_profile, company)
+        self.assertEqual(CompanyIdentity.objects.get().group_profile, company)
 
     def test_simultaneous_canonical_links_cannot_share_remote_organization(self):
         companies = [
@@ -441,7 +439,7 @@ class EnterpriseCompanyConcurrencyTests(TransactionTestCase):
             for _ in range(2)
         ]
         barrier = Barrier(2, timeout=10)
-        original_save = ZendeskOrganization.save
+        original_save = CompanyIdentity.save
 
         def save_mapping(mapping, *args, **kwargs):
             if mapping.zendesk_id is not None:
@@ -469,15 +467,15 @@ class EnterpriseCompanyConcurrencyTests(TransactionTestCase):
             patch(
                 "kitsune.groups.onboarding.ZendeskClient.validate_organization", return_value="123"
             ),
-            patch.object(ZendeskOrganization, "save", save_mapping),
+            patch.object(CompanyIdentity, "save", save_mapping),
             ThreadPoolExecutor(max_workers=2) as pool,
         ):
             results = list(pool.map(configure, zip(companies, ("00123", "123"), strict=True)))
         self.assertEqual(results.count("company_conflict"), 1)
-        mapping = ZendeskOrganization.objects.get(zendesk_id="123")
+        mapping = CompanyIdentity.objects.get(zendesk_id="123")
         self.assertIn(mapping.group_profile_id, results)
         loser = next(company for company in companies if company.pk != mapping.group_profile_id)
-        self.assertFalse(ZendeskOrganization.objects.filter(group_profile=loser).exists())
+        self.assertFalse(CompanyIdentity.objects.filter(group_profile=loser).exists())
 
 
 @override_settings(ENTERPRISE_GROUP_SLUG="enterprise-root")
@@ -567,7 +565,7 @@ class EnterpriseCompanyViewTests(TestCase):
     def test_existing_company_can_get_support_without_being_recreated(self):
         response = self.client.post(self.settings_url, {"zendesk_organization_id": ""})
         self.assertRedirects(response, self.company.get_absolute_url())
-        self.assertTrue(ZendeskOrganization.objects.filter(group_profile=self.company).exists())
+        self.assertTrue(CompanyIdentity.objects.filter(group_profile=self.company).exists())
         self.assertFalse(self.company.group.user_set.exists())
         page = self.client.get(self.company.get_absolute_url())
         self.assertEqual(
@@ -575,7 +573,7 @@ class EnterpriseCompanyViewTests(TestCase):
         )
 
     def test_saved_organization_link_is_readonly_even_for_forged_post(self):
-        ZendeskOrganization.objects.create(group_profile=self.company, zendesk_id="123")
+        CompanyIdentity.objects.create(group_profile=self.company, zendesk_id="123")
         page = self.client.get(self.settings_url)
         self.assertEqual(len(pq(page.content)("#id_name")), 0)
         self.assertIn("disabled", pq(page.content)("#id_zendesk_organization_id")[0].attrib)
@@ -592,9 +590,7 @@ class EnterpriseCompanyViewTests(TestCase):
             },
         )
         self.assertRedirects(response, self.company.get_absolute_url())
-        self.assertEqual(
-            ZendeskOrganization.objects.get(group_profile=self.company).zendesk_id, "123"
-        )
+        self.assertEqual(CompanyIdentity.objects.get(group_profile=self.company).zendesk_id, "123")
         self.company.refresh_from_db()
         self.assertEqual(self.company.group.name, original_name)
         self.assertEqual(self.company.slug, original_slug)

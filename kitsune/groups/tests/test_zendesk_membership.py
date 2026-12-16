@@ -11,7 +11,7 @@ from django.test import TransactionTestCase, override_settings
 from zenpy.lib.api_objects import OrganizationMembership
 from zenpy.lib.exception import APIException, ZenpyException
 
-from kitsune.customercare.models import ZendeskOrganization
+from kitsune.customercare.models import CompanyIdentity
 from kitsune.customercare.zendesk import ZendeskProvisioningConflict
 from kitsune.groups.membership import lock_enterprise_hierarchy
 from kitsune.groups.models import GroupProfile
@@ -69,7 +69,7 @@ class EnterpriseZendeskMembershipTests(TestCase):
 
         self.sync()
 
-        mapping = ZendeskOrganization.objects.get(group_profile=self.company)
+        mapping = CompanyIdentity.objects.get(group_profile=self.company)
         self.user.profile.refresh_from_db()
         self.assertEqual(mapping.zendesk_id, "101")
         self.assertEqual(self.user.profile.zendesk_id, "201")
@@ -111,12 +111,12 @@ class EnterpriseZendeskMembershipTests(TestCase):
 
     def test_repeated_sync_reuses_saved_links_without_local_writes(self):
         self.user.groups.add(self.company.group)
-        ZendeskOrganization.objects.create(group_profile=self.company, zendesk_id="00101")
+        CompanyIdentity.objects.create(group_profile=self.company, zendesk_id="00101")
         other = EnterpriseCompanyFactory(root=self.root)
-        ZendeskOrganization.objects.create(group_profile=other, zendesk_id="102")
-        ZendeskOrganization.objects.create(group_profile=self.department, zendesk_id="103")
-        ZendeskOrganization.objects.create(group_profile=GroupProfileFactory())
-        ZendeskOrganization.objects.create(group_profile=GroupProfileFactory(), zendesk_id="")
+        CompanyIdentity.objects.create(group_profile=other, zendesk_id="102")
+        CompanyIdentity.objects.create(group_profile=self.department, zendesk_id="103")
+        CompanyIdentity.objects.create(group_profile=GroupProfileFactory())
+        CompanyIdentity.objects.create(group_profile=GroupProfileFactory(), zendesk_id="")
         memberships = [
             OrganizationMembership(organization_id=organization_id)
             for organization_id in (101, 102, 103, 999)
@@ -128,7 +128,7 @@ class EnterpriseZendeskMembershipTests(TestCase):
         )
         self.zendesk.reset_mock()
         with (
-            patch.object(ZendeskOrganization, "save") as save_mapping,
+            patch.object(CompanyIdentity, "save") as save_mapping,
             patch.object(Profile, "save") as save_profile,
         ):
             self.sync()
@@ -147,16 +147,14 @@ class EnterpriseZendeskMembershipTests(TestCase):
     def test_department_member_syncs_the_company_and_leaving_cleans_linked_organizations(self):
         self.user.groups.add(self.department.group)
         self.sync()
-        mapping = ZendeskOrganization.objects.get(group_profile=self.company)
+        mapping = CompanyIdentity.objects.get(group_profile=self.company)
         self.assertEqual(mapping.zendesk_id, "101")
-        self.assertFalse(
-            ZendeskOrganization.objects.filter(group_profile=self.department).exists()
-        )
+        self.assertFalse(CompanyIdentity.objects.filter(group_profile=self.department).exists())
         self.assertEqual(
             self.zendesk.ensure_organization.call_args.kwargs["name"], self.company.group.name
         )
         other = EnterpriseCompanyFactory(root=self.root)
-        ZendeskOrganization.objects.create(group_profile=other, zendesk_id="102")
+        CompanyIdentity.objects.create(group_profile=other, zendesk_id="102")
         self.zendesk.reset_mock()
         with self.captureOnCommitCallbacks(execute=True):
             self.user.groups.remove(self.department.group)
@@ -241,7 +239,7 @@ class EnterpriseZendeskMembershipTests(TestCase):
                 retry.assert_not_called()
                 self.assertIn(f"user {self.user.pk}: company_conflict", logs.output[0])
         self.client_class.assert_not_called()
-        self.assertFalse(ZendeskOrganization.objects.exists())
+        self.assertFalse(CompanyIdentity.objects.exists())
 
     def test_conflicts_log_a_safe_code_without_retrying_or_reaching_later_steps(self):
         def provider_conflict():
@@ -253,7 +251,7 @@ class EnterpriseZendeskMembershipTests(TestCase):
         def organization_owned_by_another_company():
             self.user.groups.add(self.company.group)
             other = EnterpriseCompanyFactory(root=self.root)
-            ZendeskOrganization.objects.create(group_profile=other, zendesk_id="101")
+            CompanyIdentity.objects.create(group_profile=other, zendesk_id="101")
 
         def remote_user_owned_by_a_hidden_profile():
             self.user.groups.add(self.company.group)
@@ -332,7 +330,7 @@ class EnterpriseZendeskMembershipTests(TestCase):
                 if unreached:
                     getattr(self.zendesk, unreached).assert_not_called()
                 self.assertEqual(
-                    ZendeskOrganization.objects.filter(group_profile=self.company)
+                    CompanyIdentity.objects.filter(group_profile=self.company)
                     .values_list("zendesk_id", flat=True)
                     .first(),
                     organization_id,
@@ -462,9 +460,7 @@ class EnterpriseZendeskMembershipTests(TestCase):
                     task(*args)
                 retry.assert_not_called()
             getattr(self.zendesk, method).side_effect = None
-        self.assertEqual(
-            ZendeskOrganization.objects.get(group_profile=self.company).zendesk_id, "101"
-        )
+        self.assertEqual(CompanyIdentity.objects.get(group_profile=self.company).zendesk_id, "101")
         self.assertEqual(Profile.all_profiles.get(user=self.user).zendesk_id, "201")
 
     def test_setup_invalidation_keeps_valid_links_and_queues_cleanup_for_the_resolved_pair(self):
@@ -498,7 +494,7 @@ class EnterpriseZendeskMembershipTests(TestCase):
             ("company deleted", self.company.delete, None, "201", True),
             (
                 "organization relinked",
-                lambda: ZendeskOrganization.objects.filter(group_profile=self.company).update(
+                lambda: CompanyIdentity.objects.filter(group_profile=self.company).update(
                     zendesk_id="102"
                 ),
                 "102",
@@ -529,7 +525,7 @@ class EnterpriseZendeskMembershipTests(TestCase):
                     self.sync()
                 self.assertIsInstance(retry.call_args.kwargs["exc"], ZendeskMembershipChanged)
                 self.assertEqual(
-                    ZendeskOrganization.objects.filter(group_profile=self.company)
+                    CompanyIdentity.objects.filter(group_profile=self.company)
                     .values_list("zendesk_id", flat=True)
                     .first(),
                     organization_id,
@@ -543,9 +539,9 @@ class EnterpriseZendeskMembershipTests(TestCase):
 
     def test_saved_links_cleared_during_setup_are_not_restored(self):
         self.user.groups.add(self.company.group)
-        mapping = ZendeskOrganization.objects.create(group_profile=self.company, zendesk_id="101")
+        mapping = CompanyIdentity.objects.create(group_profile=self.company, zendesk_id="101")
         profile = Profile.all_profiles.filter(user=self.user)
-        organization = ZendeskOrganization.objects.filter(pk=mapping.pk)
+        organization = CompanyIdentity.objects.filter(pk=mapping.pk)
 
         for cleared_link, queryset, cleared_id in (
             ("organization", organization, None),
@@ -581,7 +577,7 @@ class EnterpriseZendeskMembershipTests(TestCase):
 
     def test_cleanup_preserves_the_current_company_only_while_the_profile_owns_the_identity(self):
         self.user.groups.add(self.company.group)
-        ZendeskOrganization.objects.create(group_profile=self.company, zendesk_id="00102")
+        CompanyIdentity.objects.create(group_profile=self.company, zendesk_id="00102")
         validate = call.validate_removal_user("201")
         for owned_id, captured, expected_calls in (
             (
@@ -640,7 +636,7 @@ class EnterpriseZendeskMembershipLockTests(TransactionTestCase):
                     cursor.execute("SET lock_timeout = '2s'")
                 with lock_enterprise_hierarchy(exclusive=True):
                     GroupProfile.objects.select_for_update(nowait=True).get(pk=company.pk)
-                    mapping = ZendeskOrganization.objects.select_for_update(nowait=True).get(
+                    mapping = CompanyIdentity.objects.select_for_update(nowait=True).get(
                         group_profile=company
                     )
                     self.assertEqual(str(mapping.external_id), external_id)
@@ -659,15 +655,13 @@ class EnterpriseZendeskMembershipLockTests(TransactionTestCase):
             client.ensure_organization.side_effect = ensure_organization
             client.ensure_user.return_value = "201"
             sync_enterprise_zendesk_membership(user.pk)
-        self.assertEqual(ZendeskOrganization.objects.get(group_profile=company).zendesk_id, "101")
+        self.assertEqual(CompanyIdentity.objects.get(group_profile=company).zendesk_id, "101")
         self.assertEqual(Profile.all_profiles.get(user=user).zendesk_id, "201")
 
     def test_deletion_during_first_provisioning_queues_only_completed_pair_after_commit(self):
         self.enterContext(patch("kitsune.groups.tasks.sync_enterprise_zendesk_membership.delay"))
         company = EnterpriseCompanyFactory()
-        ZendeskOrganization.objects.create(
-            group_profile=EnterpriseCompanyFactory(), zendesk_id="102"
-        )
+        CompanyIdentity.objects.create(group_profile=EnterpriseCompanyFactory(), zendesk_id="102")
         user = UserFactory()
         user.groups.add(company.group)
 

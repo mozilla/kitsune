@@ -16,7 +16,7 @@ from django.test import RequestFactory, TransactionTestCase, override_settings
 from django.utils import timezone
 from post_office.models import Email
 
-from kitsune.customercare.models import SupportTicket, ZendeskOrganization
+from kitsune.customercare.models import CompanyIdentity, SupportTicket
 from kitsune.customercare.tests import SupportTicketFactory
 from kitsune.groups.models import EnterpriseInvitation, GroupProfile
 from kitsune.groups.onboarding import invite_enterprise_user
@@ -97,7 +97,7 @@ class InvitationFixtures:
             User.all_users,
             Profile.all_profiles,
             EnterpriseInvitation.objects,
-            ZendeskOrganization.objects,
+            CompanyIdentity.objects,
             User.groups.through.objects,
             GroupProfile.leaders.through.objects,
             Email.objects,
@@ -160,7 +160,7 @@ class EnterpriseInvitationTests(InvitationFixtures, TestCase):
         self.assertIsNone(invitation.accepted_at)
         self.assertEqual(Email.objects.count(), queued_before)
         self.assertEqual(len(mail.outbox), sent_before)
-        mapping = ZendeskOrganization.objects.get(group_profile=self.company)
+        mapping = CompanyIdentity.objects.get(group_profile=self.company)
         self.assertIsNone(mapping.zendesk_id)
 
     def test_new_account_starts_in_the_contract_default_language(self):
@@ -332,7 +332,7 @@ class EnterpriseInvitationTests(InvitationFixtures, TestCase):
 
     def test_deleted_mapping_is_not_recreated_for_existing_invitation(self):
         self.invite()
-        ZendeskOrganization.objects.filter(group_profile=self.company).delete()
+        CompanyIdentity.objects.filter(group_profile=self.company).delete()
         self.assert_rejected(code="configuration_error")
 
     def test_other_company_or_its_department_membership_prevents_intake(self):
@@ -585,9 +585,7 @@ class EnterpriseInvitationConcurrencyTests(InvitationFixtures, TransactionTestCa
         invitation = EnterpriseInvitation.objects.get(pk=first)
         self.assert_single_invitee(invitation)
         self.assertEqual(invitation.company_id, self.company.pk)
-        self.assertFalse(
-            ZendeskOrganization.objects.filter(group_profile=self.other_company).exists()
-        )
+        self.assertFalse(CompanyIdentity.objects.filter(group_profile=self.other_company).exists())
 
     def test_intake_winning_signup_race_leaves_unclaimed_account_without_provider_mutation(self):
         claims = {

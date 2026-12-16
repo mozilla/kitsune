@@ -9,7 +9,7 @@ from django.db import transaction
 from django.db.models import Count, Exists, F, OuterRef, Q, Subquery
 from django.utils import timezone
 
-from kitsune.customercare.models import ZendeskOrganization
+from kitsune.customercare.models import CompanyIdentity
 from kitsune.customercare.zendesk import (
     ZendeskClient,
     ZendeskProvisioningConflict,
@@ -76,7 +76,7 @@ def prepare_zendesk_company(user):
     with lock_enterprise_hierarchy():
         company = get_sync_company(user, for_update=True)
         if company is not None:
-            ZendeskOrganization.objects.get_or_create(group_profile=company)
+            CompanyIdentity.objects.get_or_create(group_profile=company)
 
 
 def save_current_zendesk_membership(user, company, mapping, profile, progress):
@@ -88,7 +88,7 @@ def save_current_zendesk_membership(user, company, mapping, profile, progress):
         if company is not None:
             locked_company = GroupProfile.objects.select_for_update().filter(pk=company.pk).first()
             current_mapping = (
-                ZendeskOrganization.objects.select_for_update()
+                CompanyIdentity.objects.select_for_update()
                 .filter(pk=mapping.pk, group_profile=locked_company)
                 .first()
             )
@@ -166,7 +166,7 @@ def sync_enterprise_zendesk_membership(user_id, removed_organization_ids=()):
             company = get_sync_company(user)
             mapping = None
             if company is not None:
-                mapping = ZendeskOrganization.objects.filter(group_profile=company).first()
+                mapping = CompanyIdentity.objects.filter(group_profile=company).first()
                 if mapping is None:
                     raise ZendeskMembershipChanged("Company Zendesk mapping changed")
             profile = Profile.all_profiles.filter(user_id=user_id).first()
@@ -192,7 +192,7 @@ def sync_enterprise_zendesk_membership(user_id, removed_organization_ids=()):
                         user_id=user_id,
                         zendesk_user_id=profile.zendesk_id,
                         organization_ids={
-                            *ZendeskOrganization.objects.linked_ids(),
+                            *CompanyIdentity.objects.linked_ids(),
                             *removed_organization_ids,
                         },
                     )
@@ -232,7 +232,7 @@ def remove_stale_zendesk_memberships(user_id, zendesk_user_id, organization_ids)
             ):
                 company = get_sync_company(user)
                 current_id = (
-                    ZendeskOrganization.objects.filter(group_profile=company)
+                    CompanyIdentity.objects.filter(group_profile=company)
                     .values_list("zendesk_id", flat=True)
                     .first()
                 )

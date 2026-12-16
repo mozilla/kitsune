@@ -4,7 +4,7 @@ from django.contrib.auth.models import User
 from django.db import transaction
 from django.test import TransactionTestCase, override_settings
 
-from kitsune.customercare.models import ZendeskOrganization
+from kitsune.customercare.models import CompanyIdentity
 from kitsune.groups.tasks import (
     remove_stale_zendesk_memberships,
     sync_enterprise_zendesk_membership,
@@ -35,16 +35,14 @@ class DeletedUserZendeskMembershipTests(TransactionTestCase):
         self.root = GroupProfileFactory(slug="deleted-member-root")
         self.company = EnterpriseCompanyFactory(root=self.root)
         self.department = DepartmentFactory(company=self.company)
-        self.mapping = ZendeskOrganization.objects.create(
-            group_profile=self.company, zendesk_id="101"
-        )
+        self.mapping = CompanyIdentity.objects.create(group_profile=self.company, zendesk_id="101")
         self.user = UserFactory(profile__zendesk_id="201")
 
     def test_deletion_captures_all_linked_ids_after_commit_regardless_of_membership(self):
         other_company = EnterpriseCompanyFactory(root=self.root)
-        ZendeskOrganization.objects.create(group_profile=other_company, zendesk_id="102")
-        ZendeskOrganization.objects.create(group_profile=EnterpriseCompanyFactory(root=self.root))
-        ZendeskOrganization.objects.create(
+        CompanyIdentity.objects.create(group_profile=other_company, zendesk_id="102")
+        CompanyIdentity.objects.create(group_profile=EnterpriseCompanyFactory(root=self.root))
+        CompanyIdentity.objects.create(
             group_profile=EnterpriseCompanyFactory(root=self.root), zendesk_id=""
         )
         for state, arrange in (
@@ -111,7 +109,7 @@ class DeletedUserZendeskMembershipTests(TransactionTestCase):
             self.mapping.delete()
         self.enqueue.assert_called_once_with(user_id, "201", ("101",))
         other_company = EnterpriseCompanyFactory(root=self.root)
-        ZendeskOrganization.objects.create(group_profile=other_company, zendesk_id="102")
+        CompanyIdentity.objects.create(group_profile=other_company, zendesk_id="102")
 
         sync_enterprise_zendesk_membership(*self.sync_enqueue.call_args.args)
 

@@ -9,7 +9,7 @@ from django.utils.dateparse import parse_datetime
 from waffle.testutils import override_switch
 from zenpy.lib.exception import APIException, RecordNotFoundException
 
-from kitsune.customercare.models import SupportTicket, ZendeskOrganization, accepted_context_for
+from kitsune.customercare.models import CompanyIdentity, SupportTicket, accepted_context_for
 from kitsune.customercare.tests import EnterpriseTicketFactory, SupportTicketFactory
 from kitsune.customercare.utils import (
     adopt_chat_ticket,
@@ -296,7 +296,7 @@ class TicketContextCreationAndDeliveryTests(TestCase):
             zendesk_config=self.zendesk_config,
             zendesk_product_value="enterprise-vpn",
         )
-        self.organization = ZendeskOrganization.objects.create(
+        self.organization = CompanyIdentity.objects.create(
             group_profile=self.coverage.contract.company, zendesk_id="321"
         )
         self.user = UserFactory(profile__zendesk_id="456")
