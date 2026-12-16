@@ -2,6 +2,7 @@ import uuid
 from dataclasses import dataclass
 
 from django.contrib.auth.models import User
+from django.core.validators import RegexValidator
 from django.db import models
 from django.db.models import Q
 from django.db.models.functions import Substr
@@ -85,6 +86,9 @@ class CompanyIdentityQuerySet(models.QuerySet):
         )
 
 
+SALESFORCE_ID_PATTERN = r"\A[A-Za-z0-9]{18}\Z"
+
+
 class CompanyIdentity(ModelBase):
     """Company-wide identity shared by its product support configurations."""
 
@@ -93,12 +97,24 @@ class CompanyIdentity(ModelBase):
     )
     external_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     zendesk_id = models.CharField(max_length=255, unique=True, null=True, blank=True)
+    salesforce_account_id = models.CharField(
+        max_length=18,
+        unique=True,
+        null=True,
+        blank=True,
+        validators=[
+            RegexValidator(
+                SALESFORCE_ID_PATTERN, _lazy("Enter an 18-character Salesforce Account ID.")
+            )
+        ],
+    )
 
     objects = CompanyIdentityQuerySet.as_manager()
 
     class Meta:
         # Renaming the table would fail the old code still running during a deploy.
         db_table = "customercare_zendeskorganization"
+        verbose_name_plural = _lazy("Company identities")
 
 
 @dataclass(frozen=True)

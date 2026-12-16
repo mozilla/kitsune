@@ -290,6 +290,17 @@ class SupportContractAdminTests(ContractAdminFixtures, TestCase):
         self.assert_overlap_rejected(response, contract)
         self.assertEqual(contract.status, Status.CANCELLED)
 
+    def test_contracts_without_a_salesforce_number_store_null(self):
+        for company in (self.company, EnterpriseCompanyFactory()):
+            data = self.contract_data(
+                company=company.pk, salesforce_contract_number="", ironclad_contract_id=""
+            )
+            self.assertEqual(self.client.post(self.add_url, data).status_code, 302)
+        self.assertEqual(
+            list(SupportContract.objects.values_list("salesforce_contract_number", flat=True)),
+            [None, None],
+        )
+
     def test_admin_never_deletes_contracts_or_coverages(self):
         coverage = self.covered(contract__status=Status.CANCELLED)
         data = self.contract_data(contract=coverage.contract)

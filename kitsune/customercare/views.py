@@ -10,7 +10,7 @@ import requests
 import waffle
 from django.conf import settings
 from django.contrib.auth.decorators import login_required, permission_required
-from django.core.exceptions import PermissionDenied, SuspiciousOperation
+from django.core.exceptions import PermissionDenied, RequestDataTooBig, SuspiciousOperation
 from django.db import transaction
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -26,6 +26,14 @@ from zenpy.lib.exception import APIException, RecordNotFoundException, ZenpyExce
 
 from kitsune.customercare.forms import SupportTicketReplyForm
 from kitsune.customercare.models import SupportTicket
+from kitsune.customercare.provisioning import (
+    InvalidToken,
+    ProvisioningError,
+    parse_payload,
+    parse_request_id,
+    provision_contract,
+    verify_token,
+)
 from kitsune.customercare.tasks import create_zendesk_user, process_zendesk_update
 from kitsune.customercare.utils import (
     generate_classification_tags,
@@ -403,3 +411,46 @@ class ZendeskWebhookView(View):
 
         process_zendesk_update.delay(payload)
         return HttpResponse(status=200)
+
+
+class ContractProvisioningView(View):
+    """Workato posts a Salesforce entitlement event, signed with a JWT; SUMO answers with the
+    company's SUMO customer ID. See docs/enterprise-support.md, Contract provisioning."""
+
+    http_method_names = ["post"]
+
+    def post(self, request, *args, **kwargs):
+        if request.content_type != "application/json":
+            return HttpResponse(status=415)
+        # Checked before reading the body; Django's own cap is DATA_UPLOAD_MAX_MEMORY_SIZE.
+        try:
+            content_length = int(request.META.get("CONTENT_LENGTH") or 0)
+        except ValueError:
+            return HttpResponse(status=400)
+        if content_length > settings.WORKATO_PROVISIONING_MAX_BODY_BYTES:
+            return HttpResponse(status=413)
+
+        request_id = None
+        try:
+            verify_token(request.headers.get("Authorization", ""), request.body)
+            request_id = parse_request_id(request.headers.get("X-Correlation-ID", ""))
+            customer_id = provision_contract(parse_payload(request.body), request_id)
+        except RequestDataTooBig:
+            return HttpResponse(status=413)
+        except InvalidToken as error:
+            log.warning("Salesforce provisioning token rejected: %s.", error.reason)
+            return HttpResponse(status=401)
+        except ProvisioningError as error:
+            log.warning("Salesforce provisioning request %s refused: %s.", request_id, error.code)
+            return JsonResponse(
+                {
+                    "requestId": str(request_id) if request_id else None,
+                    "status": "FAILED",
+                    "errorCode": error.code,
+                    "errorMessage": error.message,
+                },
+                status=400,
+            )
+        return JsonResponse(
+            {"requestId": str(request_id), "sumoCustomerId": str(customer_id), "status": "SUCCESS"}
+        )

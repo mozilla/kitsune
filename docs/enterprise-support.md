@@ -82,7 +82,8 @@ Behavior:
 - The contract's company must be a direct child of the root and is read-only after the
   first save.
 - A contract needs at least one coverage and lists each product once. A saved coverage's
-  product can't change; its Zendesk configuration and product value can.
+  product can't change; its Zendesk configuration and product value can. A provisioned
+  contract has no coverage, so it grants no support until staff add one.
 - Active and suspended contracts of a company can't cover the same product in overlapping
   periods; cancelled ones never block.
 - Admin can't delete contracts or coverages. Cancel to retire one; to fix a mistake, cancel
@@ -127,6 +128,41 @@ product that no contract covers keeps the person's own language.
 
 A person's own language is their profile's, except in chat, which starts from the page's
 language (`chat_locale` in `customercare/templatetags/jinja_helpers.py`).
+
+## Contract provisioning
+
+Workato automates contract provisioning: when a contract is signed or amended, it posts the
+contract to `POST /support/provision-contract`. SUMO creates or finds the company, creates or
+updates its contract, and answers with `sumoCustomerId`, the company's
+`CompanyIdentity.external_id`. Provisioning doesn't create coverages; staff add them in
+admin. Code: `customercare/provisioning.py` and `ContractProvisioningView`.
+
+Authentication: Workato signs every call with a fresh RS256 JWT carrying `body_sha256`, the
+SHA-256 of the exact body. Every failure returns 401; the log names the failed check, never
+the token.
+
+Settings (one key pair per environment; an empty issuer, audience or key makes every request
+get 401):
+
+- `WORKATO_JWT_ISSUER`, `WORKATO_JWT_AUDIENCE` and `WORKATO_JWT_PUBLIC_KEY`.
+- `WORKATO_JWT_PUBLIC_KEY_NEXT`: the new key during a rotation.
+
+Behavior:
+
+- Only direct-support events are processed. The raw payload is never stored.
+- An account is matched only through its link in admin, never by company name. Link a company
+  made by hand before its first event.
+- A contract is matched by its contract number. Fill in the number on a hand-made contract
+  before its first amendment, or the amendment creates a second contract.
+- Every event carries `contract.lastModifiedDate`, an ISO 8601 timestamp with a timezone. One
+  no newer than the last applied to its contract changes nothing and still answers with the
+  customer ID, so resends and late events are harmless. A hand-made contract takes its first
+  event whatever the timestamp.
+
+Refusals return 400 with an `errorCode`; Workato alerts and doesn't retry, and a person fixes
+the cause, usually a link in admin. For a 500, check Sentry; one known cause is an enterprise
+root that is missing, or not private or moderated with sibling isolation. Sentry events from
+this endpoint omit the request body and stack-frame locals.
 
 ## Live chat
 

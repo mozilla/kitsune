@@ -563,28 +563,7 @@ class SupportCoverageInlineFormSet(BaseInlineFormSet):
                 )
             )
 
-        contract = self.instance
-        blocking_statuses = (SupportContract.Status.ACTIVE, SupportContract.Status.SUSPENDED)
-        if (
-            contract.status not in blocking_statuses
-            or not contract.company_id
-            or not contract.starts_on
-            or not contract.ends_on
-            or contract.starts_on > contract.ends_on
-            or not product_ids
-        ):
-            return
-        if (
-            SupportCoverage.objects.filter(
-                product_id__in=product_ids,
-                contract__company_id=contract.company_id,
-                contract__status__in=blocking_statuses,
-                contract__starts_on__lte=contract.ends_on,
-                contract__ends_on__gte=contract.starts_on,
-            )
-            .exclude(contract_id=contract.pk)
-            .exists()
-        ):
+        if SupportCoverage.objects.overlapping(self.instance, product_ids).exists():
             raise forms.ValidationError(
                 _lazy(
                     "Another active or suspended contract already covers a selected product "
@@ -637,14 +616,30 @@ def lock_contract_company(company_id):
 
 class SupportContractAdmin(admin.ModelAdmin):
     form = SupportContractForm
-    fields = ("company", "name", "status", "starts_on", "ends_on", "languages")
+    fields = (
+        "company",
+        "name",
+        "status",
+        "starts_on",
+        "ends_on",
+        "languages",
+        "salesforce_contract_number",
+        "ironclad_contract_id",
+        "salesforce_modified_at",
+    )
     inlines = (SupportCoverageInline,)
     list_display = ("name", "company", "status", "starts_on", "ends_on")
     list_filter = ("status",)
-    search_fields = ("company__slug", "company__group__name", "name")
+    search_fields = (
+        "company__slug",
+        "company__group__name",
+        "name",
+        "salesforce_contract_number",
+        "ironclad_contract_id",
+    )
 
     def get_readonly_fields(self, request, obj=None):
-        return ("company",) if obj else ()
+        return ("company", "salesforce_modified_at") if obj else ("salesforce_modified_at",)
 
     def has_delete_permission(self, request, obj=None):
         return False

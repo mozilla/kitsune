@@ -299,11 +299,8 @@ def link_zendesk_organization(company, canonical_id):
         raise
 
 
-def create_enterprise_company(
-    *, actor, name: str, zendesk_organization_id: str | None = None
-) -> GroupProfile:
-    root = get_enterprise_root()
-    require_onboarding_allowed(actor, root)
+def clean_company_name(name: str) -> tuple[str, str]:
+    """Return the stripped company name and its slug, or raise a ValidationError on `name`."""
     name = name.strip()
     if not name or len(name) > Group._meta.get_field("name").max_length:
         raise ValidationError(
@@ -325,6 +322,31 @@ def create_enterprise_company(
                 )
             }
         )
+    return name, slug
+
+
+def add_enterprise_company(root, name: str, slug: str) -> GroupProfile:
+    """Create a company under the root; the caller holds the exclusive hierarchy lock."""
+    require_isolated_root(root)
+    require_unique_company_identity(name, slug)
+    try:
+        with transaction.atomic():
+            group = Group.objects.create(name=name)
+            company = GroupProfile.objects.add_child(
+                root, create_kwargs={"group": group, "slug": slug}
+            )
+    except IntegrityError:
+        require_unique_company_identity(name, slug)
+        raise
+    return company
+
+
+def create_enterprise_company(
+    *, actor, name: str, zendesk_organization_id: str | None = None
+) -> GroupProfile:
+    root = get_enterprise_root()
+    require_onboarding_allowed(actor, root)
+    name, slug = clean_company_name(name)
     require_unique_company_identity(name, slug)
     canonical_id = validate_zendesk_organization_id(zendesk_organization_id)
 
@@ -332,16 +354,7 @@ def create_enterprise_company(
     with lock_enterprise_hierarchy(exclusive=True):
         root = get_enterprise_root(for_update=True)
         require_onboarding_allowed(actor, root)
-        require_unique_company_identity(name, slug)
-        try:
-            with transaction.atomic():
-                group = Group.objects.create(name=name)
-                company = GroupProfile.objects.add_child(
-                    root, create_kwargs={"group": group, "slug": slug}
-                )
-        except IntegrityError:
-            require_unique_company_identity(name, slug)
-            raise
+        company = add_enterprise_company(root, name, slug)
         link_zendesk_organization(company, canonical_id)
         return company
 

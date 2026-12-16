@@ -1,8 +1,15 @@
 from django import forms
 from django.contrib import admin
 from django.utils.html import format_html
+from django.utils.translation import gettext_lazy as _lazy
 
-from kitsune.customercare.models import SupportTicket
+from kitsune.customercare.models import (
+    CompanyIdentity,
+    SupportTicket,
+)
+from kitsune.groups.membership import lock_enterprise_hierarchy
+from kitsune.groups.models import GroupProfile
+from kitsune.products.admin import lock_contract_company
 from kitsune.sumo.utils import PrettyJSONEncoder
 
 
@@ -58,3 +65,49 @@ class SupportTicketAdmin(admin.ModelAdmin):
 
 
 admin.site.register(SupportTicket, SupportTicketAdmin)
+
+
+class CompanyIdentityAdmin(admin.ModelAdmin):
+    list_display = ("group_profile", "salesforce_account_id", "external_id", "zendesk_id")
+    list_select_related = ("group_profile__group",)
+    search_fields = ("group_profile__slug", "group_profile__group__name", "salesforce_account_id")
+
+    def get_fields(self, request, obj=None):
+        if obj is None:
+            return ("group_profile", "salesforce_account_id")
+        return ("group_profile", "external_id", "zendesk_id", "salesforce_account_id")
+
+    def get_readonly_fields(self, request, obj=None):
+        return ("group_profile", "external_id", "zendesk_id") if obj else ()
+
+    def formfield_for_foreignkey(self, db_field, request, **kwargs):
+        if db_field.name == "group_profile":
+            kwargs["queryset"] = (
+                GroupProfile.objects.enterprise().filter(depth=2).select_related("group")
+            )
+            kwargs["label"] = _lazy("Company")
+        return super().formfield_for_foreignkey(db_field, request, **kwargs)
+
+    # Only this page refuses: the row holds the customer ID, but a company's delete cascades.
+    def has_delete_permission(self, request, obj=None):
+        url_name = getattr(request.resolver_match, "url_name", None) or ""
+        own_page = url_name.startswith("customercare_companyidentity_")
+        return not own_page and super().has_delete_permission(request, obj)
+
+    def changeform_view(self, request, object_id=None, form_url="", extra_context=None):
+        if request.method != "POST":
+            return super().changeform_view(request, object_id, form_url, extra_context)
+        with lock_enterprise_hierarchy():
+            if object_id is None:
+                lock_contract_company(request.POST.get("group_profile"))
+            return super().changeform_view(request, object_id, form_url, extra_context)
+
+    def save_model(self, request, obj, form, change):
+        if change:
+            # A Zendesk sync can set zendesk_id while this form is open.
+            obj.save(update_fields=["salesforce_account_id"])
+        else:
+            super().save_model(request, obj, form, change)
+
+
+admin.site.register(CompanyIdentity, CompanyIdentityAdmin)
