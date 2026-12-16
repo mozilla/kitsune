@@ -8,7 +8,7 @@ from django.db import transaction
 from django.test import RequestFactory, override_settings
 from django.urls import path, reverse
 
-from kitsune.customercare.models import ZendeskOrganization
+from kitsune.customercare.models import CompanyIdentity
 from kitsune.groups.models import GroupProfile
 from kitsune.groups.tests import DepartmentFactory, EnterpriseCompanyFactory, GroupProfileFactory
 from kitsune.products.tests import SupportCoverageFactory
@@ -48,7 +48,7 @@ class EnterpriseZendeskMembershipChangesTests(TestCase):
             other = UserFactory()
             self.user.groups.add(self.company.group, self.department.group)
             other.groups.add(self.department.group)
-            ZendeskOrganization.objects.create(group_profile=self.company, zendesk_id="101")
+            CompanyIdentity.objects.create(group_profile=self.company, zendesk_id="101")
             return self.company.group.delete, [
                 call(self.user.pk, removed_organization_ids=("101",)),
                 call(other.pk, removed_organization_ids=("101",)),
@@ -56,7 +56,7 @@ class EnterpriseZendeskMembershipChangesTests(TestCase):
 
         def former_company_group_deletion():
             self.user.groups.add(self.department.group)
-            ZendeskOrganization.objects.create(group_profile=self.company, zendesk_id="101")
+            CompanyIdentity.objects.create(group_profile=self.company, zendesk_id="101")
             GroupProfile.objects.move(self.company, GroupProfileFactory(), "last-child")
             return self.company.group.delete, [
                 call(self.user.pk, removed_organization_ids=("101",))
@@ -68,7 +68,7 @@ class EnterpriseZendeskMembershipChangesTests(TestCase):
 
         def company_profile_deletion():
             self.user.groups.add(self.company.group)
-            ZendeskOrganization.objects.create(group_profile=self.company, zendesk_id="101")
+            CompanyIdentity.objects.create(group_profile=self.company, zendesk_id="101")
             return self.company.delete, [call(self.user.pk, removed_organization_ids=("101",))]
 
         def profile_queryset_deletion_with_a_shared_group():
@@ -86,8 +86,8 @@ class EnterpriseZendeskMembershipChangesTests(TestCase):
             other = UserFactory()
             self.user.groups.add(self.department.group)
             other.groups.add(other_company.group)
-            ZendeskOrganization.objects.create(group_profile=self.company, zendesk_id="101")
-            ZendeskOrganization.objects.create(group_profile=other_company, zendesk_id="102")
+            CompanyIdentity.objects.create(group_profile=self.company, zendesk_id="101")
+            CompanyIdentity.objects.create(group_profile=other_company, zendesk_id="102")
             return self.root.delete, [
                 call(self.user.pk, removed_organization_ids=("101", "102")),
                 call(other.pk, removed_organization_ids=("101", "102")),
@@ -156,14 +156,14 @@ class EnterpriseZendeskMembershipChangesTests(TestCase):
 
         def leader_removal():
             lead_department()
-            ZendeskOrganization.objects.create(group_profile=self.company, zendesk_id="101")
+            CompanyIdentity.objects.create(group_profile=self.company, zendesk_id="101")
             return lambda: self.department.leaders.remove(self.user), [
                 call(self.user.pk, removed_organization_ids=("101",))
             ]
 
         def leaders_clear():
             lead_department()
-            ZendeskOrganization.objects.create(group_profile=self.company, zendesk_id="101")
+            CompanyIdentity.objects.create(group_profile=self.company, zendesk_id="101")
             return self.department.leaders.clear, [
                 call(self.user.pk, removed_organization_ids=("101",))
             ]

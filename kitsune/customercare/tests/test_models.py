@@ -6,9 +6,9 @@ from django.utils import timezone
 from markupsafe import Markup
 
 from kitsune.customercare.models import (
+    CompanyIdentity,
     MissingTicketContext,
     SupportTicket,
-    ZendeskOrganization,
     accepted_context_for,
 )
 from kitsune.customercare.tests import SupportTicketFactory
@@ -95,9 +95,7 @@ class AcceptedTicketContextTests(TestCase):
         self.assertEqual(
             context["company"],
             {
-                "external_id": str(
-                    ZendeskOrganization.objects.get(group_profile=company).external_id
-                ),
+                "external_id": str(CompanyIdentity.objects.get(group_profile=company).external_id),
                 "name": company.group.name,
             },
         )

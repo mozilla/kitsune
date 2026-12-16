@@ -53,7 +53,7 @@ class GroupProfileQuerySet(MP_NodeQuerySet):
         with lock_enterprise_hierarchy(using=self.db, exclusive=True):
             if _sync_enterprise_memberships:
                 mapped_ancestor = self.model.objects.using(self.db).filter(
-                    zendesk_organization__isnull=False,
+                    identity__isnull=False,
                     path=Substr(OuterRef("path"), 1, Length("path")),
                 )
                 deleted_profiles = self.model.objects.using(self.db).filter(

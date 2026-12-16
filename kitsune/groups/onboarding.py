@@ -11,7 +11,7 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils.translation import gettext as _
 from zenpy.lib.exception import APIException, ZenpyException
 
-from kitsune.customercare.models import ZendeskOrganization
+from kitsune.customercare.models import CompanyIdentity
 from kitsune.customercare.zendesk import (
     ZendeskClient,
     ZendeskProvisioningConflict,
@@ -156,7 +156,7 @@ def get_prepared_resources(invitation, *, root, for_update=False):
             code="resource_missing",
         )
     company = get_enterprise_company(root, pk=invitation.company_id, for_update=for_update)
-    mappings = ZendeskOrganization.objects.all()
+    mappings = CompanyIdentity.objects.all()
     users = User.all_users.all()
     profiles = Profile.all_profiles.all()
     if for_update:
@@ -231,9 +231,7 @@ def validate_zendesk_organization_id(zendesk_organization_id, *, company=None):
         return None
     if (
         company is not None
-        and ZendeskOrganization.objects.filter(
-            group_profile=company, zendesk_id=requested_id
-        ).exists()
+        and CompanyIdentity.objects.filter(group_profile=company, zendesk_id=requested_id).exists()
     ):
         return requested_id
     try:
@@ -267,7 +265,7 @@ def validate_zendesk_organization_id(zendesk_organization_id, *, company=None):
 
 
 def link_zendesk_organization(company, canonical_id):
-    mapping, _created = ZendeskOrganization.objects.select_for_update().get_or_create(
+    mapping, _created = CompanyIdentity.objects.select_for_update().get_or_create(
         group_profile=company
     )
     if not canonical_id or mapping.zendesk_id == canonical_id:
@@ -288,9 +286,7 @@ def link_zendesk_organization(company, canonical_id):
         with transaction.atomic():
             mapping.save(update_fields=["zendesk_id"])
     except IntegrityError:
-        conflicts = ZendeskOrganization.objects.filter(zendesk_id=canonical_id).exclude(
-            pk=mapping.pk
-        )
+        conflicts = CompanyIdentity.objects.filter(zendesk_id=canonical_id).exclude(pk=mapping.pk)
         if conflicts.exists():
             raise ValidationError(
                 {
@@ -409,9 +405,7 @@ def invite_enterprise_user(
                     code="company_conflict",
                 )
             mapping = (
-                ZendeskOrganization.objects.select_for_update()
-                .filter(group_profile=company)
-                .first()
+                CompanyIdentity.objects.select_for_update().filter(group_profile=company).first()
             )
             if invitation and mapping is None:
                 raise ValidationError(
@@ -454,7 +448,7 @@ def invite_enterprise_user(
                         return accepted
 
             if mapping is None:
-                ZendeskOrganization.objects.create(group_profile=company)
+                CompanyIdentity.objects.create(group_profile=company)
 
             created_user = user is None
             if created_user:

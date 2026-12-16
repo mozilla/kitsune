@@ -23,7 +23,7 @@ from pyquery import PyQuery as pq
 from waffle.testutils import override_switch
 from zenpy.lib.exception import APIException, RatelimitBudgetExceeded
 
-from kitsune.customercare.models import ZendeskOrganization
+from kitsune.customercare.models import CompanyIdentity
 from kitsune.customercare.zendesk import ZendeskProvisioningConflict
 from kitsune.groups.invitations import (
     invitation_landing_path,
@@ -94,7 +94,7 @@ class EnterpriseProvisioningTests(ProvisioningFixtures, TestCase):
         before_user = User.all_users.filter(pk=invitation.user_id).values().get()
         before_profile = Profile.all_profiles.filter(user_id=invitation.user_id).values().get()
         outbox_before = len(mail.outbox)
-        mapping = ZendeskOrganization.objects.get(group_profile=self.company)
+        mapping = CompanyIdentity.objects.get(group_profile=self.company)
         # Publishing fails, yet the welcome stays queued for the scheduled delivery run.
         self.send_queued_mail.side_effect = OperationalError("broker unavailable")
         with (
@@ -147,7 +147,7 @@ class EnterpriseProvisioningTests(ProvisioningFixtures, TestCase):
             profile__public_email=True,
         )
         invitation = self.invite(first_name="Ignored", last_name="Replacement")
-        mapping = ZendeskOrganization.objects.get(group_profile=self.company)
+        mapping = CompanyIdentity.objects.get(group_profile=self.company)
         mapping.zendesk_id = "101"
         mapping.save(update_fields=["zendesk_id"])
         before_user = User.all_users.filter(pk=user.pk).values().get()
@@ -272,9 +272,7 @@ class EnterpriseProvisioningTests(ProvisioningFixtures, TestCase):
             with self.subTest(action=action, error=type(error).__name__):
                 self.client.reset_mock(side_effect=True)
                 invitation = self.invite(email=f"failure-{index}@example.com")
-                ZendeskOrganization.objects.filter(group_profile=self.company).update(
-                    zendesk_id=None
-                )
+                CompanyIdentity.objects.filter(group_profile=self.company).update(zendesk_id=None)
                 user_id = str(200 + invitation.pk)
                 self.client.ensure_user.return_value = user_id
                 getattr(self.client, method).side_effect = error
@@ -286,7 +284,7 @@ class EnterpriseProvisioningTests(ProvisioningFixtures, TestCase):
                 organization_id = "101" if index > 1 else None
                 saved_user_id = user_id if index >= 3 else ""
                 self.assertEqual(
-                    ZendeskOrganization.objects.get(group_profile=self.company).zendesk_id,
+                    CompanyIdentity.objects.get(group_profile=self.company).zendesk_id,
                     organization_id,
                 )
                 self.assertEqual(
@@ -340,7 +338,7 @@ class EnterpriseProvisioningTests(ProvisioningFixtures, TestCase):
 
     def test_unexpected_failure_rolls_back_local_changes_and_retry_reruns_operations(self):
         invitation = self.invite()
-        mapping = ZendeskOrganization.objects.get(group_profile=self.company)
+        mapping = CompanyIdentity.objects.get(group_profile=self.company)
         before = self.snapshot()
         self.client.ensure_organization_membership.side_effect = RuntimeError("unexpected bug")
         with self.assertRaisesRegex(RuntimeError, "unexpected bug"):
@@ -421,7 +419,7 @@ class EnterpriseProvisioningTests(ProvisioningFixtures, TestCase):
             failed_action="historic-failure",
             error_code="historic-code",
         )
-        ZendeskOrganization.objects.filter(group_profile=self.company).delete()
+        CompanyIdentity.objects.filter(group_profile=self.company).delete()
         staff_without_leadership = UserFactory(is_staff=True)
         before = self.snapshot()
         with (
@@ -500,7 +498,7 @@ class EnterpriseProvisioningTests(ProvisioningFixtures, TestCase):
         for name, remove in (
             (
                 "mapping",
-                lambda invitation: ZendeskOrganization.objects.filter(
+                lambda invitation: CompanyIdentity.objects.filter(
                     group_profile=self.company
                 ).delete(),
             ),
@@ -563,9 +561,9 @@ class EnterpriseProvisioningTests(ProvisioningFixtures, TestCase):
     def test_invalid_remote_ids_are_rejected_before_provider_calls(self):
         invitation = self.invite()
         self.provision(invitation)
-        mapping = ZendeskOrganization.objects.get(group_profile=self.company)
+        mapping = CompanyIdentity.objects.get(group_profile=self.company)
         for model, lookup in (
-            (ZendeskOrganization, {"pk": mapping.pk}),
+            (CompanyIdentity, {"pk": mapping.pk}),
             (Profile, {"user_id": invitation.user_id}),
         ):
             manager = model.all_profiles if model is Profile else model.objects
@@ -585,9 +583,7 @@ class EnterpriseProvisioningTests(ProvisioningFixtures, TestCase):
                 if status == EnterpriseInvitation.Status.FAILED:
                     self.client.ensure_organization_membership.side_effect = requests.Timeout()
                 self.assertEqual(self.provision(invitation).status, status)
-                ZendeskOrganization.objects.filter(group_profile=self.company).update(
-                    zendesk_id=None
-                )
+                CompanyIdentity.objects.filter(group_profile=self.company).update(zendesk_id=None)
                 Profile.all_profiles.filter(user_id=invitation.user_id).update(zendesk_id="")
                 self.client.reset_mock(side_effect=True)
                 ready = self.provision(invitation)
@@ -599,7 +595,7 @@ class EnterpriseProvisioningTests(ProvisioningFixtures, TestCase):
                     user_id=user_id, organization_id="101", memberships=[]
                 )
                 self.assertEqual(
-                    ZendeskOrganization.objects.get(group_profile=self.company).zendesk_id, "101"
+                    CompanyIdentity.objects.get(group_profile=self.company).zendesk_id, "101"
                 )
                 self.assertEqual(
                     Profile.all_profiles.get(user_id=invitation.user_id).zendesk_id, user_id
@@ -613,9 +609,7 @@ class EnterpriseProvisioningTests(ProvisioningFixtures, TestCase):
         before_owner = Profile.all_profiles.filter(user=owner).values().get()
         failed = self.provision(invitation)
         self.assertEqual(failed.status, EnterpriseInvitation.Status.FAILED)
-        self.assertEqual(
-            ZendeskOrganization.objects.get(group_profile=self.company).zendesk_id, "101"
-        )
+        self.assertEqual(CompanyIdentity.objects.get(group_profile=self.company).zendesk_id, "101")
         self.assertEqual(
             (failed.failed_action, failed.error_code), ("zendesk_user", "account_conflict")
         )
@@ -643,15 +637,13 @@ class EnterpriseProvisioningTests(ProvisioningFixtures, TestCase):
 
     def test_duplicate_organization_id_uses_savepoint_and_records_safe_failure(self):
         invitation = self.invite()
-        owner = ZendeskOrganization.objects.create(
-            group_profile=self.other_company, zendesk_id="101"
-        )
+        owner = CompanyIdentity.objects.create(group_profile=self.other_company, zendesk_id="101")
         failed = self.provision(invitation)
         self.assertEqual(failed.status, EnterpriseInvitation.Status.FAILED)
         self.assertEqual(
             (failed.failed_action, failed.error_code), ("zendesk_organization", "zendesk_conflict")
         )
-        self.assertIsNone(ZendeskOrganization.objects.get(group_profile=self.company).zendesk_id)
+        self.assertIsNone(CompanyIdentity.objects.get(group_profile=self.company).zendesk_id)
         owner.refresh_from_db()
         self.assertEqual(owner.zendesk_id, "101")
         self.client.ensure_user.assert_not_called()
@@ -798,9 +790,7 @@ class EnterpriseProvisioningConcurrencyTests(ProvisioningFixtures, TransactionTe
                 Profile.all_profiles.get(user_id=result.user_id).zendesk_id,
                 remote_users[result.email],
             )
-        self.assertEqual(
-            ZendeskOrganization.objects.get(group_profile=self.company).zendesk_id, "101"
-        )
+        self.assertEqual(CompanyIdentity.objects.get(group_profile=self.company).zendesk_id, "101")
 
     def test_intake_and_provisioning_share_email_lock_and_account_binding(self):
         invitation = self.invite()
@@ -873,16 +863,14 @@ class EnterpriseProvisioningConcurrencyTests(ProvisioningFixtures, TransactionTe
             with self.subTest(provider=provider):
                 invitation = self.invite(email=f"unlocked-{index}@example.com")
                 self.client.ensure_user.return_value = str(300 + index)
-                ZendeskOrganization.objects.filter(group_profile=self.company).update(
-                    zendesk_id=None
-                )
+                CompanyIdentity.objects.filter(group_profile=self.company).update(zendesk_id=None)
 
                 def edit_resources():
                     EnterpriseInvitation.objects.select_for_update().get(pk=invitation.pk)
                     GroupProfile.objects.filter(pk=self.company.pk).update(
                         information="Updated during provider I/O"
                     )
-                    ZendeskOrganization.objects.select_for_update().get(group_profile=self.company)
+                    CompanyIdentity.objects.select_for_update().get(group_profile=self.company)
                     User.all_users.filter(pk=invitation.user_id).update(first_name="Updated")
                     Profile.all_profiles.filter(user_id=invitation.user_id).update(
                         name="Updated public name", locale="de"
@@ -940,14 +928,14 @@ class EnterpriseProvisioningConcurrencyTests(ProvisioningFixtures, TransactionTe
         for change in ("external_id", "zendesk_id", "replacement"):
             with self.subTest(change=change):
                 invitation = self.invite(email=f"mapping-{change}@example.com")
-                mapping = ZendeskOrganization.objects.get(group_profile=self.company)
+                mapping = CompanyIdentity.objects.get(group_profile=self.company)
 
                 def relink_mapping():
                     if change == "replacement":
                         mapping.delete()
-                        ZendeskOrganization.objects.create(group_profile=self.company)
+                        CompanyIdentity.objects.create(group_profile=self.company)
                     else:
-                        ZendeskOrganization.objects.filter(pk=mapping.pk).update(
+                        CompanyIdentity.objects.filter(pk=mapping.pk).update(
                             **{change: uuid4() if change == "external_id" else "102"}
                         )
 
@@ -955,9 +943,7 @@ class EnterpriseProvisioningConcurrencyTests(ProvisioningFixtures, TransactionTe
                     invitation, relink_mapping, exception=ValidationError
                 )
                 self.assertEqual(error.code, "account_conflict")
-                ZendeskOrganization.objects.filter(group_profile=self.company).update(
-                    zendesk_id=None
-                )
+                CompanyIdentity.objects.filter(group_profile=self.company).update(zendesk_id=None)
 
     def test_profile_identity_relink_during_provider_io_stops_stale_writes(self):
         for change in ("fxa_uid", "zendesk_id", "replacement"):
@@ -997,9 +983,7 @@ class EnterpriseProvisioningConcurrencyTests(ProvisioningFixtures, TransactionTe
         )
         self.assertEqual(result.status, EnterpriseInvitation.Status.READY)
         self.assertEqual(Profile.all_profiles.get(user_id=invitation.user_id).zendesk_id, "201")
-        self.assertEqual(
-            ZendeskOrganization.objects.get(group_profile=self.company).zendesk_id, "101"
-        )
+        self.assertEqual(CompanyIdentity.objects.get(group_profile=self.company).zendesk_id, "101")
 
     def test_cleared_user_link_is_rejected_when_remote_user_resolution_fails(self):
         invitation = self.invite()
@@ -1041,7 +1025,7 @@ class EnterpriseProvisioningConcurrencyTests(ProvisioningFixtures, TransactionTe
         self.assertEqual(
             (result.failed_action, result.error_code), ("historic-failure", "historic-code")
         )
-        self.assertIsNone(ZendeskOrganization.objects.get(group_profile=self.company).zendesk_id)
+        self.assertIsNone(CompanyIdentity.objects.get(group_profile=self.company).zendesk_id)
         self.assertEqual(Profile.all_profiles.get(user_id=invitation.user_id).zendesk_id, "")
 
     def test_new_remote_user_owner_is_rechecked_after_provider_io(self):
@@ -1056,22 +1040,20 @@ class EnterpriseProvisioningConcurrencyTests(ProvisioningFixtures, TransactionTe
             (failed.failed_action, failed.error_code), ("zendesk_user", "account_conflict")
         )
         self.assertEqual(Profile.all_profiles.get(user_id=invitation.user_id).zendesk_id, "")
-        self.assertEqual(
-            ZendeskOrganization.objects.get(group_profile=self.company).zendesk_id, "101"
-        )
+        self.assertEqual(CompanyIdentity.objects.get(group_profile=self.company).zendesk_id, "101")
 
     def test_new_organization_owner_uses_savepoint_and_preserves_valid_user_id(self):
         invitation = self.invite()
-        owner = ZendeskOrganization.objects.create(group_profile=self.other_company)
+        owner = CompanyIdentity.objects.create(group_profile=self.other_company)
         failed = self.during_provider_call(
             invitation,
-            lambda: ZendeskOrganization.objects.filter(pk=owner.pk).update(zendesk_id="101"),
+            lambda: CompanyIdentity.objects.filter(pk=owner.pk).update(zendesk_id="101"),
         )
         self.assertEqual(failed.status, EnterpriseInvitation.Status.FAILED)
         self.assertEqual(
             (failed.failed_action, failed.error_code), ("zendesk_organization", "zendesk_conflict")
         )
-        self.assertIsNone(ZendeskOrganization.objects.get(group_profile=self.company).zendesk_id)
+        self.assertIsNone(CompanyIdentity.objects.get(group_profile=self.company).zendesk_id)
         self.assertEqual(Profile.all_profiles.get(user_id=invitation.user_id).zendesk_id, "201")
         owner.refresh_from_db()
         self.assertEqual(owner.zendesk_id, "101")

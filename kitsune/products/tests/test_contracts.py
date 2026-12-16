@@ -12,7 +12,7 @@ from django.db.models.deletion import ProtectedError
 from django.test import Client, TransactionTestCase, override_settings
 from django.urls import path
 
-from kitsune.customercare.models import ZendeskOrganization
+from kitsune.customercare.models import CompanyIdentity
 from kitsune.customercare.zendesk import ZendeskClient
 from kitsune.groups import membership
 from kitsune.groups.models import GroupProfile
@@ -133,7 +133,7 @@ class SupportContractAdminTests(ContractAdminFixtures, TestCase):
         with patch.object(ZendeskClient, "__init__", side_effect=AssertionError):
             response = self.client.post(self.add_url, self.contract_data(coverages=rows))
         self.assertEqual(response.status_code, 302)
-        self.assertIsNone(ZendeskOrganization.objects.get(group_profile=self.company).zendesk_id)
+        self.assertIsNone(CompanyIdentity.objects.get(group_profile=self.company).zendesk_id)
         contract = self.company.support_contracts.get()
         self.assertCountEqual(
             contract.coverages.values_list(

@@ -135,7 +135,7 @@ delete organization memberships for end users.
 
 Behavior:
 
-- Organizations are linked by saved ID or created with `ZendeskOrganization.external_id`, a
+- Organizations are linked by saved ID or created with `CompanyIdentity.external_id`, a
   stable local UUID, as the
   [create-or-update key](https://developer.zendesk.com/api-reference/ticketing/organizations/organizations/#create-or-update-organization).
   The local mapping and UUID are committed before any create-or-update request, so a retry

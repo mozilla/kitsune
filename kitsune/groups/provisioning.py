@@ -8,7 +8,7 @@ from django.utils import timezone
 from django.utils.translation import gettext as _
 from kombu.exceptions import OperationalError
 
-from kitsune.customercare.models import ZendeskOrganization
+from kitsune.customercare.models import CompanyIdentity
 from kitsune.customercare.zendesk import (
     ZendeskClient,
     ZendeskProvisioningConflict,
@@ -51,7 +51,7 @@ def save_zendesk_membership_links(mapping, profile, progress):
                 mapping.save(update_fields=["zendesk_id"])
         except IntegrityError:
             if not (
-                ZendeskOrganization.objects.filter(zendesk_id=progress.organization_id)
+                CompanyIdentity.objects.filter(zendesk_id=progress.organization_id)
                 .exclude(pk=mapping.pk)
                 .exists()
             ):
@@ -83,7 +83,7 @@ def provision_zendesk_membership(
         zendesk_id=mapping.zendesk_id,
     )
     if (
-        ZendeskOrganization.objects.filter(zendesk_id=progress.organization_id)
+        CompanyIdentity.objects.filter(zendesk_id=progress.organization_id)
         .exclude(pk=mapping.pk)
         .exists()
     ):
@@ -101,7 +101,7 @@ def provision_zendesk_membership(
     progress.user_id = user_id
     progress.action = "zendesk_membership"
     memberships = client.get_organization_memberships(user_id=user_id)
-    organization_ids = set(ZendeskOrganization.objects.linked_ids())
+    organization_ids = set(CompanyIdentity.objects.linked_ids())
     organization_ids.update(removed_organization_ids)
     organization_ids = {canonical_zendesk_id(value) for value in organization_ids}
     organization_ids.discard(progress.organization_id)

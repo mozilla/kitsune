@@ -67,7 +67,7 @@ def accepted_context_for(product, zendesk_config, coverage=None, *, topics=None)
     }
     if coverage:
         company = coverage.contract.company
-        organization, _ = ZendeskOrganization.objects.get_or_create(group_profile=company)
+        organization, _ = CompanyIdentity.objects.get_or_create(group_profile=company)
         context.update(
             product_value=coverage.zendesk_product_value,
             skip_spam=True,
@@ -78,23 +78,27 @@ def accepted_context_for(product, zendesk_config, coverage=None, *, topics=None)
     return context
 
 
-class ZendeskOrganizationQuerySet(models.QuerySet):
+class CompanyIdentityQuerySet(models.QuerySet):
     def linked_ids(self):
         return self.exclude(Q(zendesk_id__isnull=True) | Q(zendesk_id="")).values_list(
             "zendesk_id", flat=True
         )
 
 
-class ZendeskOrganization(ModelBase):
+class CompanyIdentity(ModelBase):
     """Company-wide identity shared by its product support configurations."""
 
     group_profile = models.OneToOneField(
-        GroupProfile, on_delete=models.CASCADE, related_name="zendesk_organization"
+        GroupProfile, on_delete=models.CASCADE, related_name="identity"
     )
     external_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     zendesk_id = models.CharField(max_length=255, unique=True, null=True, blank=True)
 
-    objects = ZendeskOrganizationQuerySet.as_manager()
+    objects = CompanyIdentityQuerySet.as_manager()
+
+    class Meta:
+        # Renaming the table would fail the old code still running during a deploy.
+        db_table = "customercare_zendeskorganization"
 
 
 @dataclass(frozen=True)
