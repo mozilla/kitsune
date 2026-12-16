@@ -15,6 +15,9 @@ By default all simple tokens specified must exist in the same field in a documen
 So our `firefox crashes` query will only match a document with both `firefox` _and_ `crashes` in the same field.
 This behaviour can be modified using the operators below.
 
+Type operators and tokens exactly as shown.
+Upper and lower case matter.
+
 ## Quoted Phrase
 
 `"x y z"`
@@ -178,6 +181,35 @@ will match questions created on 27th May 2021.
 e.g. `range:question_created:gte:now-2d`
 will match questions created in the last two days.
 
+## All Questions
+
+`questions:all`
+
+| To find | Type |
+|---|---|
+| All questions about grammarly | `grammarly questions:all` |
+| Only those with no replies | `grammarly exact:question_has_answers:false` |
+| Only those with no replies that are not archived | `grammarly exact:question_has_answers:false exact:question_is_archived:false` |
+
+A search with only words and quoted phrases finds questions that have at least one reply and are not archived.
+A search that uses any other operator or token on this page finds every question asked in the last two years.
+
+`questions:all` matches everything,
+so adding it to a search includes every question without changing anything else.
+
+e.g. `grammarly questions:all`
+will match all questions about grammarly, with or without replies.
+
+It is not needed alongside another operator or token.
+
+e.g. `grammarly exact:question_has_answers:false`
+will only match questions about grammarly that have no replies.
+
+Archived questions are included as well. To leave them out, add `exact:question_is_archived:false`.
+
+e.g. `grammarly exact:question_has_answers:false exact:question_is_archived:false`
+will only match questions about grammarly that have no replies and are not archived.
+
 ## Brackets and Operator Precedence
 
 The operators above are documented in the order they're evaluated.
@@ -274,6 +306,9 @@ e.g. to match against answer content in German, you'll use to use `answer_conten
       -
       - Keyword
     * - ``question_has_solution``
+      -
+      - Boolean
+    * - ``question_has_answers``
       -
       - Boolean
     * - ``question_is_locked``

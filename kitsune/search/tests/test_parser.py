@@ -68,6 +68,7 @@ class PlainTextQueryTests(SimpleTestCase):
             ("field:title:firefox", False),
             ("exact:question_is_locked:false", False),
             ("range:question_created:gte:2021-05-27", False),
+            ("firefox questions:all", False),
             ("firefox AND crashes", False),
             ("firefox OR crashes", False),
             ("NOT firefox", False),
@@ -113,6 +114,10 @@ class ParserTests(SimpleTestCase, ElasticQueryContainsMixin):
             ('exact:a:"NOT b" c', "SpaceOperator(ExactToken(field='a', value='NOT b'), t'c')"),
             ('exact:a:"NOT b', "SpaceOperator(ExactToken(field='a', value='\"NOT'), t'b')"),
             ("exact:a:(NOT b) c", "SpaceOperator(ExactToken(field='a', value='NOT b'), t'c')"),
+            ("a questions:all", "SpaceOperator(t'a', AllQuestionsToken())"),
+            ("(questions:all) a", "SpaceOperator(AllQuestionsToken(), t'a')"),
+            ("questions:allow", "t'questions:allow'"),
+            ('"questions:all"', "t'\"questions:all\"'"),
         ]
     )
     def test_parser(self, query, expected):
@@ -143,6 +148,7 @@ class ParserTests(SimpleTestCase, ElasticQueryContainsMixin):
             ("a NOT b", B(must=[S(query="a"), B(must_not=S(query="b"))])),
             ("a AND b AND c", B(must=[S(query="a"), S(query="b"), S(query="c")])),
             ("a OR b AND c", B(should=[S(query="a"), B(must=[S(query="b"), S(query="c")])])),
+            ("a questions:all", B(must=[S(query="a"), Q("match_all")])),
         ]
     )
     def test_elastic_query(self, query, expected):

@@ -14,7 +14,7 @@ from pyparsing import (
 )
 
 from .operators import AndOperator, FieldOperator, NotOperator, OrOperator, SpaceOperator
-from .tokens import BaseToken, ExactToken, RangeToken, TermToken
+from .tokens import AllQuestionsToken, BaseToken, ExactToken, RangeToken, TermToken
 
 _MAX_NESTING_DEPTH = 10
 
@@ -48,10 +48,12 @@ _range = (
 _exact = (Literal("exact:") + _arg("field") + _colon + _value("value")).add_parse_action(
     ExactToken
 )
+# Only as a whole word, so "questions:allow" stays a plain term.
+_all_questions = Regex(r"questions:all(?=[\s\(\)]|$)").add_parse_action(AllQuestionsToken)
 _term = (dblQuotedString | _token)("term").add_parse_action(TermToken)
 
 # the overall expression:
-search_term = _range | _exact | _term
+search_term = _range | _exact | _all_questions | _term
 search_expression = (
     infixNotation(
         search_term,
