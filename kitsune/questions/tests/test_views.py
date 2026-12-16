@@ -144,6 +144,19 @@ class AAQTests(TestCase):
         assert not template_used(response, "users/auth.html")
         assert template_used(response, "questions/new_question.html")
 
+    def test_subscriber_is_pointed_to_their_support_team(self):
+        vpn = ProductFactory(slug="mozilla-vpn")
+        ProductSupportConfigFactory(
+            product=vpn, zendesk_config=ZendeskConfigFactory(), subscription_only=True
+        )
+        user = UserFactory()
+        user.profile.products.add(vpn)
+        self.client.force_login(user)
+        response = self.client.get(reverse("questions.aaq_step3", args=["firefox"]))
+        support_form = reverse("questions.aaq_step3", args=["mozilla-vpn"])
+        links = pq(response.content)(f'#question-form .info a[href="{support_form}"]')
+        self.assertEqual(len(links), 1)
+
 
 class AAQZendeskRedirectLocaleTests(TestCase):
     """Tests that the Zendesk redirect preserves the original locale for the community switcher."""

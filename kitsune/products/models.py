@@ -542,6 +542,7 @@ class ProductSupportConfig(ModelBase):
 
     SUPPORT_TYPE_FORUM = "forum"
     SUPPORT_TYPE_ZENDESK = "zendesk"
+    SUPPORT_TYPE_REQUIRE_LOGIN = "require_login"
     SUPPORT_TYPE_REDIRECT = "redirect_unsubscribed"
     SUPPORT_TYPE_HIDE = "hide_unsubscribed"
     SUPPORT_TYPE_CHOICES = [

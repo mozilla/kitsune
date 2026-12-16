@@ -20,6 +20,7 @@ from kitsune.search.search import QuestionSearch, WikiSearch
 from kitsune.search.tests import ElasticTestCase
 from kitsune.sumo.tests import TestCase
 from kitsune.sumo.urlresolvers import reverse
+from kitsune.users.tests import UserFactory
 
 HYBRID_DOCUMENT = {
     "type": "document",
@@ -153,25 +154,20 @@ class TestSearchSupportCard(ElasticTestCase):
             ),
         )
 
-    def test_subscription_only_redirect_shows_redirect_url(self):
-        redirect_product = ProductFactory(slug="test-redirect-target", visible=True)
-        product = ProductFactory(slug="test-redirect", visible=True)
+    def test_subscription_only_asks_signed_out_visitors_to_sign_in(self):
+        product = ProductFactory(slug="test-sub", visible=True)
         ProductSupportConfigFactory(
             product=product,
             zendesk_config=ZendeskConfigFactory(),
             is_active=True,
             subscription_only=True,
-            unsubscribed_redirect_product=redirect_product,
         )
-        data = self._search_json(product_slug="test-redirect")
+        data = self._search_json(product_slug="test-sub")
         self.assertEqual(
             data["support_aaq_url"],
-            reverse(
-                "questions.aaq_step2",
-                locale="en-US",
-                kwargs={"product_slug": "test-redirect-target"},
-            ),
+            reverse("questions.aaq_step3", locale="en-US", kwargs={"product_slug": "test-sub"}),
         )
+        self.assertTrue(data["requires_login"])
 
     def test_subscription_only_hide_no_support_url(self):
         product = ProductFactory(slug="test-sub", visible=True)
@@ -182,6 +178,7 @@ class TestSearchSupportCard(ElasticTestCase):
             subscription_only=True,
             unsubscribed_redirect_product=None,
         )
+        self.client.force_login(UserFactory())
         data = self._search_json(product_slug="test-sub")
         self.assertIsNone(data["support_aaq_url"])
 

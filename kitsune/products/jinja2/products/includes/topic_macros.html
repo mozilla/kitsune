@@ -48,6 +48,7 @@
 
 {% macro support_callout(product=None, aaq_context=None, extra_class=None) %}
 {% set is_ticketed = (aaq_context.current_support_type == 'zendesk') if aaq_context else False %}
+{% set requires_login = (aaq_context.current_support_type == 'require_login') if aaq_context else False %}
 {% set is_enterprise = (product.slug == settings.FIREFOX_ENTERPRISE_PRODUCT_SLUG) if product else False %}
 {% set enterprise_logged_out_url = "https://www.firefox.com/en-US/browsers/enterprise/contact/?utm_source=sumo-announcement" %}
 {% if product and has_support_action and not settings.READ_ONLY %}
@@ -74,6 +75,9 @@
           {% if is_enterprise and not user.is_authenticated %}
             {# L10n: Displayed for non-authenticated enterprise users. Attention: Firefox Professional Support is a brand name that should not be tranlsated or transliterated. For more details, see https://mozilla-l10n.github.io/styleguides/mozilla_general/#brands-copyright-and-trademark #}
             {{ _("Dedicated technical assistance is available to Firefox Professional Support customers.") }}
+          {% elif requires_login %}
+            {# L10n: Displayed to visitors who are not signed in, on the page of a product whose support is for subscribers only. {product} is the name of the product. #}
+            {{ _("{product} subscribers can contact our support team. Sign in with the account you used to subscribe.")|f(product=pgettext('DB: products.Product.title', product.title)) }}
           {% elif is_ticketed %}
             {{ _("We're here for you! If you haven't found a solution after exploring our help articles, you can get in touch with our support team.") }}
           {% else %}
@@ -89,6 +93,8 @@
           }'>
           {% if is_enterprise and not user.is_authenticated %}
             {{ _("Talk to an Expert") }}
+          {% elif requires_login %}
+            {{ _("Sign in") }}
           {% elif is_ticketed %}
             {{ _("Contact Support") }}
           {% else %}

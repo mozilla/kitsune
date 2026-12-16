@@ -379,9 +379,10 @@ def get_aaq_context(request, product, multiple_products=False):
 
     Returns an empty dict when the user has no forum, product ticket, or enterprise option.
 
-    When only the subscription gate remains:
-    - current_support_type is SUPPORT_TYPE_REDIRECT with redirect_url set, or
-    - current_support_type is SUPPORT_TYPE_HIDE (caller should return Http404)
+    When only the subscription gate remains, current_support_type is one of:
+    - SUPPORT_TYPE_REQUIRE_LOGIN (signed out, so the caller should ask for sign-in first)
+    - SUPPORT_TYPE_REDIRECT with redirect_url set (not a subscriber)
+    - SUPPORT_TYPE_HIDE (not a subscriber, and there is nowhere else to send them)
     """
     # Avoid cycles: products.models -> sumo.utils.
     from kitsune.products.models import ProductSupportConfig
@@ -396,9 +397,15 @@ def get_aaq_context(request, product, multiple_products=False):
     selected = route.aaq_action
     if not selected.action:
         product_support = route.product_support
+        if product_support.support_type == ProductSupportConfig.SUPPORT_TYPE_REQUIRE_LOGIN:
+            return {
+                "current_support_type": product_support.support_type,
+                "product_slug": product.slug,
+            }
         if product_support.support_type == ProductSupportConfig.SUPPORT_TYPE_REDIRECT:
             return {
                 "current_support_type": product_support.support_type,
+                "product_slug": product.slug,
                 "redirect_url": product_support.redirect_url,
             }
         if product_support.support_type == ProductSupportConfig.SUPPORT_TYPE_HIDE:
@@ -453,15 +460,18 @@ def get_aaq_url(aaq_context, topic=None):
     # Avoid cycles: products.models -> sumo.utils.
     from kitsune.products.models import ProductSupportConfig
 
-    if aaq_context.get("current_support_type") == ProductSupportConfig.SUPPORT_TYPE_REDIRECT:
-        return aaq_context.get("redirect_url")
-
-    is_ticketed = aaq_context.get("current_support_type") == "zendesk"
+    support_type = aaq_context.get("current_support_type")
+    # The form of a subscribers-only product decides where its visitors end up.
+    is_gated = support_type in (
+        ProductSupportConfig.SUPPORT_TYPE_REQUIRE_LOGIN,
+        ProductSupportConfig.SUPPORT_TYPE_REDIRECT,
+    )
+    is_ticketed = support_type == "zendesk"
     has_forum = aaq_context.get("has_public_forum", False)
     multiple_products = aaq_context.get("multiple_products", False)
     product_slug = aaq_context.get("product_slug")
 
-    if not (is_ticketed or has_forum or topic):
+    if not (is_gated or is_ticketed or has_forum or topic):
         return reverse("wiki.document", args=["get-community-support"]) + "?exit_aaq=1"
 
     if product_slug and not multiple_products:
