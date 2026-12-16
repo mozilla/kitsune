@@ -28,6 +28,7 @@
                   <span class="{% if document_form.audiences.errors %}has-error{% endif %}">
                     <label for="{{ document_form.audiences.auto_id }}">{{ document_form.audiences.help_text }}</label>
                     {{ document_form.audiences.as_widget(attrs={"class": "tom-select-audiences"}) }}
+                    {% include "wiki/includes/kb_audience_status.html" %}
                     {{ document_form.audiences.errors }}
                   </span>
               </fieldset>
@@ -64,7 +65,8 @@
                   {{ field|label_with_help }}{{ field|safe }}
                 {% elif field.name == 'content' %}
                   {{ revision_form.content.label_tag()|safe }}
-                  {{ content_editor(revision_form.content) }}
+                  {# The article's knowledge bases are chosen on this form, so none is saved yet. #}
+                  {{ content_editor(revision_form.content, all_knowledge_bases="audiences" in document_form.fields) }}
                 {% endif %}
                 {{ field.errors }}
 

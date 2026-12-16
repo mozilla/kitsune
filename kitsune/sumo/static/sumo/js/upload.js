@@ -128,7 +128,11 @@ export function init() {
           del.type = "submit";
           del.className = "delete";
           del.setAttribute("data-url", upFile.delete_url);
-          del.value = "✖";
+          if (uploadDiv && uploadDiv.dataset.deleteLabel) {
+            del.title = uploadDiv.dataset.deleteLabel;
+            del.setAttribute("aria-label", uploadDiv.dataset.deleteLabel);
+          }
+          del.value = "\u00d7";
           attachment.insertBefore(del, attachment.firstChild);
 
           if (opts.progress && opts.progress.parentNode) {

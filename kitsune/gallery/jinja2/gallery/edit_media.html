@@ -4,7 +4,7 @@
 {% set save_this = _('Save image') %}
 {% set title = _('Edit image | {t} | Image Gallery')|f(t=media.title) %}
 
-{% set crumbs = [(url('gallery.gallery'), _('Image Gallery')),
+{% set crumbs = [(gallery_url, _('Image Gallery')),
                  (url('gallery.media', media.id), media.title),
                  (None, edit_this)] %}
 
@@ -17,9 +17,9 @@
         {{ form.description.label_tag()|safe }}
         {{ form.description|safe }}
       </div>
-      <div class="submit">
-        <button type="submit" class="btn btn-submit big">{{ save_this }}</button>
-        <a class="btn" href="{{ url('gallery.media', media.id) }}">{{ _('Cancel') }}</a>
+      <div class="sumo-button-wrap">
+        <button type="submit" class="sumo-button primary-button">{{ save_this }}</button>
+        <a class="sumo-button secondary-button" href="{{ url('gallery.media', media.id) }}">{{ _('Cancel') }}</a>
       </div>
     </form>
   </div>

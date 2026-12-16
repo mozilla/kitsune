@@ -5,18 +5,21 @@ from django.conf import settings
 from django.contrib import admin
 from django.contrib.admin.utils import unquote
 from django.contrib.admin.widgets import FilteredSelectMultiple
+from django.db.models.fields import BLANK_CHOICE_DASH
 from django.db.models.query import QuerySet
 from django.forms.models import BaseInlineFormSet
 from django.http import HttpRequest
 from django.utils.html import format_html
 from django.utils.translation import gettext_lazy as _lazy
 
+from kitsune.customercare.models import ZENDESK_PRODUCTS
 from kitsune.groups.membership import lock_enterprise_hierarchy
 from kitsune.groups.models import GroupProfile
 from kitsune.groups.onboarding import link_zendesk_organization
 from kitsune.products.models import (
     CuratedBlock,
     CuratedBlockItem,
+    OSRelease,
     Platform,
     Product,
     ProductSupportConfig,
@@ -30,6 +33,10 @@ from kitsune.products.models import (
     ZendeskTopic,
     ZendeskTopicConfiguration,
 )
+
+ZENDESK_PRODUCT_CHOICES = [
+    (value, f"{details['name']} ({value})") for value, details in ZENDESK_PRODUCTS.items()
+]
 
 
 class DictOnlyJSONField(forms.JSONField):
@@ -182,6 +189,20 @@ class PlatformAdmin(admin.ModelAdmin):
     list_editable = ("slug", "display_order", "visible")
 
 
+class OSReleaseAdmin(admin.ModelAdmin):
+    list_display = ("name", "family", "slug", "visible", "display_order")
+    list_filter = ("family", "visible")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
 class TopicSlugHistoryAdmin(admin.ModelAdmin):
     list_display = ("topic", "slug", "created")
     list_display_links = ("topic", "slug")
@@ -191,6 +212,7 @@ class TopicSlugHistoryAdmin(admin.ModelAdmin):
 
 
 admin.site.register(Platform, PlatformAdmin)
+admin.site.register(OSRelease, OSReleaseAdmin)
 admin.site.register(Product, ProductAdmin)
 admin.site.register(Topic, TopicAdmin)
 admin.site.register(Version, VersionAdmin)
@@ -571,8 +593,13 @@ class SupportCoverageInlineFormSet(BaseInlineFormSet):
             )
 
 
+class SupportCoverageForm(forms.ModelForm):
+    zendesk_product_value = forms.ChoiceField(choices=BLANK_CHOICE_DASH + ZENDESK_PRODUCT_CHOICES)
+
+
 class SupportCoverageInline(admin.TabularInline):
     model = SupportCoverage
+    form = SupportCoverageForm
     formset = SupportCoverageInlineFormSet
     extra = 1
     min_num = 1

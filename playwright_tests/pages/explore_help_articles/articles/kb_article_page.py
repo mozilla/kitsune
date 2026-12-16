@@ -32,8 +32,8 @@ class KBArticlePage(BasePage):
         """Locators belonging to the editing tools options section."""
         self.editing_tools_article_option = page.get_by_role("link", name="Article",
                                                              exact=True)
-        self.editing_tools_edit_article_option = page.get_by_role("link", name="Edit Article",
-                                                                  exact=True)
+        self.editing_tools_edit_article_option = page.locator(
+            "#editing-tools-sidebar a[href$='/edit']")
         self.editing_tools_edit_article_metadata_option = page.locator(
             "#editing-tools-sidebar a[href$='/edit/metadata']")
         self.editing_tools_translate_article = page.get_by_role(
@@ -86,6 +86,9 @@ class KBArticlePage(BasePage):
         metadata section."""
         product_titles = self._get_element_text_content(self.kb_article_products_metadata)
         return [title.strip() for title in product_titles.split(",") if title.strip()]
+
+    def is_content_image_loaded(self, image_name: str) -> bool:
+        return self._is_image_loaded(self.kb_article_content_image(image_name))
 
     def click_on_a_particular_article_contributor(self, username: str):
         self._click(self.kb_article_contributor(username))

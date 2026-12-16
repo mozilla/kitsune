@@ -1,7 +1,7 @@
 import { expect } from "chai";
 import sinon from "sinon";
 
-import { GalleryUpload } from "sumo/js/gallery";
+import { GalleryUpload, galleryFilterUrl } from "sumo/js/gallery";
 
 // The upload modal as rendered for a user who chooses who can see the image.
 const MODAL = `
@@ -10,7 +10,7 @@ const MODAL = `
       method="post" enctype="multipart/form-data" action="/gallery/images/upload" data-file="0">
       <input type="hidden" name="csrfmiddlewaretoken" value="tok">
       <div class="field knowledge_base knowledge-base">
-        <select name="knowledge_base" required>
+        <select name="knowledge_base" data-default="" required>
           <option value="" selected>Choose…</option>
           <option value="public">Everyone (public)</option>
           <optgroup label="Readers of a private knowledge base">
@@ -128,13 +128,15 @@ describe("gallery upload: knowledge base choice", () => {
   });
 
   it("unlocks the choice when the upload is cancelled or deleted, or the modal closed", async () => {
+    // Once a draft is gone, the choice goes back to the gallery being viewed ("public" here).
     const cases = [
-      { name: "cancel", pending: true, act: () => document.querySelector(".progress a").click() },
-      { name: "delete", act: () => document.querySelector('.preview input[name="cancel"]').click() },
-      { name: "close", act: () => GalleryUpload.modalClose(), resets: true },
+      { name: "cancel", pending: true, act: () => document.querySelector(".progress a").click(), value: "7" },
+      { name: "delete", act: () => document.querySelector('.preview input[name="cancel"]').click(), value: "public" },
+      { name: "close", act: () => GalleryUpload.modalClose(), value: "public" },
     ];
-    for (const { name, pending, act, resets } of cases) {
+    for (const { name, pending, act, value } of cases) {
       freshModal();
+      choice().dataset.default = "public";
       if (pending) {
         uploadFetch.returns(new Promise(() => {}));
       } else {
@@ -148,9 +150,7 @@ describe("gallery upload: knowledge base choice", () => {
       act();
 
       expect(choice().disabled).to.equal(false, name);
-      if (resets) {
-        expect(choice().value).to.equal("", name);
-      }
+      expect(choice().value).to.equal(value, name);
     }
   });
 
@@ -178,5 +178,34 @@ describe("gallery upload: knowledge base choice", () => {
       expect(details().textContent).to.equal(shown, body);
       expect(choice().disabled).to.equal(false, body);
     }
+  });
+});
+
+describe("gallery filters", () => {
+  afterEach(() => {
+    document.body.innerHTML = "";
+  });
+
+  it("leaves the filters at their default out of the address", () => {
+    document.body.innerHTML = `
+      <form id="gallery-search" action="/gallery/images">
+        <input name="q" value="">
+        <select name="locale" data-default="en-US">
+          <option value="en-US" selected>English</option>
+          <option value="de">Deutsch</option>
+        </select>
+        <select name="kb">
+          <option value="" selected>Public</option>
+          <option value="7">Team</option>
+        </select>
+      </form>`;
+    const form = document.getElementById("gallery-search");
+
+    expect(galleryFilterUrl(form)).to.equal("/gallery/images");
+
+    form.elements.q.value = "fox";
+    form.elements.locale.value = "de";
+    form.elements.kb.value = "7";
+    expect(galleryFilterUrl(form)).to.equal("/gallery/images?q=fox&locale=de&kb=7");
   });
 });

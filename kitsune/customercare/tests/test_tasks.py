@@ -3,7 +3,6 @@ from unittest.mock import Mock, call, patch
 
 from django.conf import settings
 from django.utils import timezone
-from django.utils.dateparse import parse_datetime
 from waffle.testutils import override_switch
 from zenpy.lib.exception import APIException, RecordNotFoundException
 
@@ -439,6 +438,9 @@ class ProcessZendeskUpdateTests(TestCase):
             "zen:event-type:ticket.subject_changed",
             "zen:event-type:ticket.description_changed",
             "zen:event-type:ticket.comment_added",
+            "zen:event-type:ticket.soft_deleted",
+            "zen:event-type:ticket.permanently_deleted",
+            "zen:event-type:ticket.undeleted",
         ):
             with self.subTest(event_type=event_type):
                 mock_sync.reset_mock()
@@ -462,39 +464,17 @@ class ProcessZendeskUpdateTests(TestCase):
 
         mock_sync.assert_not_called()
 
-    @patch("kitsune.customercare.tasks.sync_ticket_from_zendesk")
-    def test_resync_skipped_when_ticket_already_deleted(self, mock_sync):
+    @patch("kitsune.customercare.utils.fetch_zendesk_ticket_data")
+    def test_event_restores_ticket_marked_deleted(self, mock_fetch):
+        """Restoring a ticket in Zendesk sends a status change, which must get through."""
         self.ticket.update(zd_deleted_at=timezone.now())
+        mock_fetch.return_value = (
+            Mock(status="open", updated_at=timezone.now(), subject="Help", description="Help"),
+            [],
+        )
 
         process_zendesk_update(self._payload("zen:event-type:ticket.status_changed"))
 
-        mock_sync.assert_not_called()
-
-    @patch("kitsune.customercare.tasks.sync_ticket_from_zendesk")
-    def test_soft_deleted_marks_ticket_deleted(self, mock_sync):
-        process_zendesk_update(self._payload("zen:event-type:ticket.soft_deleted"))
-
-        mock_sync.assert_not_called()
-        self.ticket.refresh_from_db()
-        self.assertIsNotNone(self.ticket.zd_deleted_at)
-
-    @patch("kitsune.customercare.tasks.sync_ticket_from_zendesk")
-    def test_deletion_event_uses_payload_time(self, mock_sync):
-        payload = self._payload("zen:event-type:ticket.soft_deleted")
-        payload["time"] = "2026-06-04T12:34:56Z"
-
-        process_zendesk_update(payload)
-
-        self.ticket.refresh_from_db()
-        self.assertEqual(self.ticket.zd_deleted_at, parse_datetime("2026-06-04T12:34:56Z"))
-
-    @patch("kitsune.customercare.tasks.sync_ticket_from_zendesk")
-    def test_undeleted_clears_deletion(self, mock_sync):
-        self.ticket.update(zd_deleted_at=timezone.now())
-
-        process_zendesk_update(self._payload("zen:event-type:ticket.undeleted"))
-
-        mock_sync.assert_not_called()
         self.ticket.refresh_from_db()
         self.assertIsNone(self.ticket.zd_deleted_at)
 

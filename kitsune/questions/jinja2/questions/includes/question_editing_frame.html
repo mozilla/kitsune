@@ -144,6 +144,11 @@ behaviors like editing them can be provided by overriding blocks.
                     {% endif %}
                   {% endif %}
 
+                  {% if current_support_type == SUPPORT_TYPE_ZENDESK and field.name.startswith('os_') %}
+                    {% if field.name == 'os_family' %}
+                      {% include 'questions/includes/os_fields.html' %}
+                    {% endif %}
+                  {% else %}
                   <li class="{{ li_class }} {% if field.errors %}has-error invalid{% endif %} cf">
                     {% if form.required_css_class and field.field.required %}
                       {# L10n: Shown under the label of a field that must be filled in. #}
@@ -182,6 +187,7 @@ behaviors like editing them can be provided by overriding blocks.
                       {{ field.errors }}
                     {% endif %}
                   </li>
+                  {% endif %}
 
                   {% if field.name == 'content' %}
                     <li>

@@ -148,14 +148,12 @@ SUMO_LANGUAGES = (
     "ar",
     "az",
     "bg",
-    "bm",
     "bn",
     "bs",
     "ca",
     "cs",
     "da",
     "de",
-    "ee",
     "el",
     "en-US",
     "es",
@@ -169,7 +167,6 @@ SUMO_LANGUAGES = (
     "gl",
     "gn",
     "gu-IN",
-    "ha",
     "he",
     "hi-IN",
     "hr",
@@ -177,16 +174,13 @@ SUMO_LANGUAGES = (
     "dsb",
     "hsb",
     "id",
-    "ig",
     "it",
     "ja",
     "ka",
     "km",
     "kn",
     "ko",
-    "ln",
     "lt",
-    "mg",
     "mk",
     "ml",
     "ms",
@@ -209,7 +203,6 @@ SUMO_LANGUAGES = (
     "ta-LK",
     "te",
     "th",
-    "tn",
     "tr",
     "uk",
     "ur",
@@ -217,10 +210,8 @@ SUMO_LANGUAGES = (
     "wo",
     "xh",
     "xx",  # This is a test locale
-    "yo",
     "zh-CN",
     "zh-TW",
-    "zu",
 )
 
 # Modifies the locale to fallback to, for these locales.
@@ -240,7 +231,6 @@ SIMPLE_WIKI_LANGUAGES = [
     "gl",
     "kn",
     "ml",
-    "tn",
 ]
 
 # Languages that should show up in language switcher.
@@ -262,6 +252,7 @@ NON_SUPPORTED_LOCALES = {
     "as": None,
     "ast": "es",
     "be": "ru",
+    "bm": "fr",
     "bn-BD": "bn",
     "bn-IN": "bn",
     "br": "fr",
@@ -269,11 +260,14 @@ NON_SUPPORTED_LOCALES = {
     "csb": "pl",
     "co": None,
     "cy": None,
+    "ee": None,
     "eo": None,
     "ff": None,
     "fur": "it",
     "gd": None,
+    "ha": None,
     "hy-AM": None,
+    "ig": None,
     "ilo": None,
     "ia": None,
     "in": "id",
@@ -284,10 +278,12 @@ NON_SUPPORTED_LOCALES = {
     "kk": None,
     "lg": None,
     "lij": "it",
+    "ln": "fr",
     "lo": None,
     "ltg": None,
     "lv": None,
     "mai": None,
+    "mg": "fr",
     "mn": None,
     "mr": None,
     "my": None,
@@ -307,9 +303,25 @@ NON_SUPPORTED_LOCALES = {
     "sv-SE": "sv",
     "szl": "pl",
     "tl": None,
+    "tn": None,
     "trs": "es",
     "uz": None,
+    "yo": None,
+    "zu": None,
 }
+
+# Locales we stopped supporting. The delete_locale_content command deletes their content.
+REMOVED_LOCALES = (
+    "bm",
+    "ee",
+    "ha",
+    "ig",
+    "ln",
+    "mg",
+    "tn",
+    "yo",
+    "zu",
+)
 
 ES_LOCALE_ANALYZERS = {
     "ar": "arabic",
@@ -1285,6 +1297,7 @@ ALLOW_LINKS_FROM = [
     *MOZILLA_DOMAINS,
     "webcompat.com",
     "mozillazine.org",
+    "jeffersonscher.com",
     "support.google.com",
     "microsoft.com",
     "apple.com",
@@ -1342,6 +1355,9 @@ ZENDESK_PRODUCT_FIELD_ID = config("ZENDESK_PRODUCT_FIELD_ID", default="360047198
 ZENDESK_CATEGORY_FIELD_ID = config("ZENDESK_CATEGORY_FIELD_ID", default="360047206172", cast=int)
 ZENDESK_CONTACT_LABEL_ID = config("ZENDESK_CONTACT_LABEL_ID", default="1900002215047", cast=int)
 ZENDESK_OS_FIELD_ID = config("ZENDESK_OS_FIELD_ID", default="360018604871", cast=int)
+ZENDESK_OS_DETAILS_FIELD_ID = config(
+    "ZENDESK_OS_DETAILS_FIELD_ID", default="360047272851", cast=int
+)
 ZENDESK_COUNTRY_FIELD_ID = config("ZENDESK_COUNTRY_FIELD_ID", default="360026463511", cast=int)
 ZENDESK_UPDATE_CHANNEL_FIELD_ID = config(
     "ZENDESK_UPDATE_CHANNEL_FIELD_ID", default="45938835035156", cast=int

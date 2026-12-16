@@ -3,6 +3,7 @@ from datetime import timedelta
 from django.contrib.auth.models import AnonymousUser
 from django.db import IntegrityError, transaction
 from django.utils import timezone
+from markupsafe import Markup
 
 from kitsune.customercare.models import (
     MissingTicketContext,
@@ -202,6 +203,49 @@ class PublicCommentsTests(TestCase):
         )
         bodies = [c["body"] for c in ticket.public_comments]
         self.assertEqual(bodies, ["Webhook reply"])
+
+
+class DescriptionHtmlTests(TestCase):
+    def test_description_html_follows_sync_state(self):
+        zendesk_html = (
+            '<div class="zd-comment" dir="auto"><p dir="auto">From Zendesk</p>'
+            "<script>x</script></div>"
+        )
+        for name, fields, contains, excludes in (
+            (
+                "not synced: a webhook reply in comments is not the description",
+                {
+                    "description": "**hi**",
+                    "comments": [{"body": "<p>webhook reply</p>", "public": True}],
+                    "last_synced_at": None,
+                },
+                ["<strong>hi</strong>"],
+                ["webhook reply"],
+            ),
+            (
+                "synced: the first stored comment, sanitized",
+                {
+                    "description": "Plain from Zendesk",
+                    "comments": [{"body": zendesk_html, "public": True}],
+                    "last_synced_at": timezone.now(),
+                },
+                ["<p>From Zendesk</p>"],
+                ["<div", "dir=", "<script", "Plain from Zendesk"],
+            ),
+            (
+                "synced without comments: the escaped description",
+                {"description": "a <b>\nb", "comments": [], "last_synced_at": timezone.now()},
+                ["a &lt;b&gt;<br>b"],
+                ["<b>"],
+            ),
+        ):
+            with self.subTest(name):
+                html = SupportTicketFactory(**fields).description_html
+                self.assertIsInstance(html, Markup)
+                for fragment in contains:
+                    self.assertIn(fragment, html)
+                for fragment in excludes:
+                    self.assertNotIn(fragment, html)
 
 
 class AccessibleToTests(TestCase):
@@ -418,3 +462,27 @@ class SupportTicketQuerySetTests(TestCase):
             self._ids(SupportTicket.objects.solved()),
             {self.live_solved.id, self.closed.id},
         )
+
+
+class OSDetailsTextTests(TestCase):
+    def test_os_details_text(self):
+        for details, expected in (
+            (
+                {
+                    "family": "linux",
+                    "release": "ubuntu-24.04",
+                    "release_label": "Ubuntu 24.04 LTS",
+                    "architecture": "arm64",
+                },
+                "Ubuntu 24.04 LTS, ARM64",
+            ),
+            (
+                {"family": "linux", "release": "other", "other": "Slackware 15"},
+                "Linux: Slackware 15",
+            ),
+            ({"family": "other", "other": "Free\nBSD  14"}, "Other: Free BSD 14"),
+            ({"family": "windows", "architecture": "x64"}, "Windows, x64"),
+            ({}, ""),
+        ):
+            with self.subTest(details=details):
+                self.assertEqual(SupportTicket(os_details=details).os_details_text(), expected)

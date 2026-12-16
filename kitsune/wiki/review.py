@@ -5,8 +5,6 @@ from datetime import datetime
 
 from django.conf import settings
 from django.contrib.auth.models import User
-from django.db import transaction
-from django.db.models import Q
 from django.utils import timezone
 
 from kitsune.wiki.config import MAJOR_SIGNIFICANCE
@@ -59,14 +57,7 @@ def apply_review(
         # Significance is MAJOR.
         revision.significance = MAJOR_SIGNIFICANCE
 
-    stale_schedules = Q(revision=revision)
-    if approve:
-        # An older revision can never become current once this one is approved.
-        stale_schedules |= Q(document=doc, revision_id__lt=revision.id)
-    # Atomic: Revision.save() stores the approval before it updates the document, which can fail.
-    with transaction.atomic():
-        ScheduledRevision.objects.filter(stale_schedules).delete()
-        revision.save()
+    ManualContentManager().save_reviewed_revision(revision)
 
     # Only allow ready for l10n if the revision can actually be localized (not TYPO_SIGNIFICANCE)
     can_be_localized = TranslationStrategy.can_handle_revision(revision)

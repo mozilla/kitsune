@@ -55,6 +55,9 @@ everyone but their creators, reviewers in the locale, and Staff.
   a Django group removes its grant, which only narrows access.
 - Access follows group membership, not contract status: leaving a company's groups ends it.
 - Making a private article public exposes its whole history.
+- Changing an article's KBs in *Edit article metadata* names what would stop showing: the
+  images and included articles of it and its translations, and the articles that include it
+  or a translation. It saves only once confirmed.
 
 ```
 default (public)          "Clear the cache"
@@ -106,8 +109,8 @@ the same way.
 
 | `Audience.objects` | Returns | Staff bypass |
 | --- | --- | --- |
-| `listed_for(user)` | Menu, directory and search filter: listed public KBs, and listed private KBs with one of the viewer's groups | No, so Staff menus don't list every customer |
-| `browsable_by(user)` | KB pages and the `kb=` search scope | Yes |
+| `listed_for(user)` | Menu and search filter: listed public KBs, and listed private KBs with one of the viewer's groups | No, so Staff menus don't list every customer |
+| `browsable_by(user)` | The directory, KB pages and the `kb=` search scope | Yes: every listed KB, with or without groups |
 | `private_for(user)` | Private KBs the viewer can read, listed or not; the KBs they can upload private images to | Yes |
 | `has_private_kb_access(user)` (function) | Whether the viewer can read any private KB | Yes |
 
@@ -147,9 +150,12 @@ finalized. Images uploaded as public go to the default KB.
   look in the default KB only. A private image never renders outside its KB's articles, and
   an article in several private KBs can embed public images only.
 - **Listings.** The gallery, its search and `/api/1/gallery/` are public-only for everyone,
-  Staff included. The editor's picker lists a private KB's images to the people who can
-  upload to it. On user-facing paths use `Image.objects.public()`, `private_in()`,
+  Staff included. On user-facing paths use `Image.objects.public()`, `private_in()`,
   `in_default_kb()` or `Image.is_readable_by(user)`, never a bare `Image.objects` query.
+- **Picker.** When editing an article that is in exactly one private KB, the editor's image
+  picker offers that KB's images next to the public ones. Everywhere else it offers public
+  images only, because private ones would not render. A new article has no KBs until it is
+  saved, so Staff and superusers, who choose its KBs, can pick from every private KB.
 - **Titles** are unique per `(locale, title, KB)`, so a "title taken" error only ever
   concerns the uploader's own KB.
 - **Bytes.** File names under `private/` go to the private storage, never the public bucket

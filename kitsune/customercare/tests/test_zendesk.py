@@ -25,6 +25,7 @@ from kitsune.customercare.utils import send_support_ticket_to_zendesk
 from kitsune.customercare.zendesk import (
     ENTERPRISE_SUPPORT_TAG,
     LOGINLESS_TAG,
+    NO_RESPONSE,
     ZendeskClient,
     ZendeskProvisioningConflict,
 )
@@ -116,6 +117,50 @@ class ZendeskClientTests(TestCase):
             "ssa-sign-in-failure-automation",
         ]
         self.assertEqual(call_args.tags, expected_tags)
+
+    @patch("kitsune.customercare.zendesk.Zenpy")
+    def test_create_ticket_sends_the_description_as_html(self, mock_zenpy):
+        self.user.profile.zendesk_id = "123"
+        for description, expected in (
+            ("```\nx < y\n```", {"html_body": "<pre><code>x &lt; y\n</code></pre>"}),
+            ("", {"body": NO_RESPONSE}),
+        ):
+            with self.subTest(description=description):
+                mock_client = mock_zenpy.return_value
+                client = ZendeskClient()
+                client.update_user = Mock(return_value=Mock(id=456))
+
+                client.create_ticket(self.user, {"subject": "Help", "description": description})
+
+                ticket = mock_client.tickets.create.call_args[0][0]
+                self.assertEqual(ticket.comment, expected)
+
+    @patch("kitsune.customercare.zendesk.Zenpy")
+    @override_settings(ZENDESK_OS_FIELD_ID=124)
+    def test_os_details_field_is_sent_only_when_configured(self, mock_zenpy):
+        mock_client = mock_zenpy.return_value
+        mock_client.users.update.return_value = Mock(id=456)
+        self.user.profile.zendesk_id = "456"
+        client = ZendeskClient()
+
+        for field_id, details in ((123, "Debian 12"), (0, "Debian 12"), (123, "")):
+            with self.subTest(field_id=field_id, details=details):
+                with override_settings(ZENDESK_OS_DETAILS_FIELD_ID=field_id):
+                    ticket_fields = {"os": "linux64", "os_details": details}
+
+                    client.create_ticket(self.user, ticket_fields)
+
+                    custom_fields = mock_client.tickets.create.call_args.args[0].custom_fields
+                    self.assertIn({"id": 124, "value": "linux64"}, custom_fields)
+                    if field_id and details:
+                        self.assertIn({"id": 123, "value": "Debian 12"}, custom_fields)
+                    else:
+                        self.assertFalse(
+                            any(
+                                field["id"] == 123 or field["value"] == "Debian 12"
+                                for field in custom_fields
+                            )
+                        )
 
     def enterprise_ticket(self, **fields):
         """An enterprise ticket from a provisioned member of a company linked in Zendesk."""

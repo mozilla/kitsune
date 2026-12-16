@@ -3,7 +3,8 @@ from typing import Any
 
 from django.conf import settings
 from django.contrib.auth.models import User
-from django.db import models
+from django.db import models, transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from kitsune.users.models import Profile
@@ -13,7 +14,13 @@ from kitsune.wiki.events import (
     ReadyRevisionEvent,
     ReviewableRevisionInLocaleEvent,
 )
-from kitsune.wiki.models import MAX_REVISION_COMMENT_LENGTH, Document, DraftRevision, Revision
+from kitsune.wiki.models import (
+    MAX_REVISION_COMMENT_LENGTH,
+    Document,
+    DraftRevision,
+    Revision,
+    ScheduledRevision,
+)
 from kitsune.wiki.tasks import (
     render_document_cascade,
     send_contributor_notification,
@@ -223,11 +230,22 @@ class WikiContentManager:
                     revision.comment = f"{revision.comment}\n{comment}"
             else:
                 revision.comment = comment
-        revision.save()
+        self.save_reviewed_revision(revision)
 
         if notification_types:
             self.fire_notifications(revision, notification_types, comment)
         return revision
+
+    def save_reviewed_revision(self, revision: Revision) -> None:
+        """Save a revision that was just reviewed, and delete the schedules that its review ends."""
+        stale_schedules = Q(revision=revision)
+        if revision.is_approved:
+            # An older revision can never become current once this one is approved.
+            stale_schedules |= Q(document=revision.document, revision_id__lt=revision.id)
+        # Atomic: Revision.save() stores the approval before it updates the document, which can fail.
+        with transaction.atomic():
+            ScheduledRevision.objects.filter(stale_schedules).delete()
+            revision.save()
 
     def fire_notifications(
         self,

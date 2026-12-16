@@ -46,7 +46,8 @@ class SubmitKBArticlePage(BasePage):
         self.all_kb_errors = page.locator("ul[class='errorlist'] li")
         self.knowledge_base_option = lambda name: page.locator(
             "//div[@id='id_audiences-ts-dropdown']"
-            f"//div[contains(@class,'option') and normalize-space(.)='{name}']")
+            "//div[contains(@class,'option') and normalize-space(.)=normalize-space("
+            f"concat('{name} ', span[contains(@class,'kb-audience-badge')]))]")
         self.non_matching_knowledge_base_option = lambda name: page.locator(
             "//div[@id='id_audiences-ts-dropdown']"
             f"//div[contains(@class,'option') and not(contains(normalize-space(.),'{name}'))]")

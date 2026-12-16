@@ -28,14 +28,15 @@ class KBArticleEditMetadata(BasePage):
             f'//div[@id="search-related-ts-dropdown"]/div[normalize-space(.)="{search_term}"]'
         )
         self.remove_related_documents_button = lambda related_document: page.locator(
-            f'//div[@class="item" and text()="{related_document}"]/a')
+            f'//div[@class="item" and text()="{related_document}"]/*[@class="remove"]')
         self.no_results_found_related_documents_message = page.locator(
             "div#search-related-ts-dropdown div.no-results")
         self.save_changes_button = page.get_by_role("button", name="Save", exact=True)
         self.knowledge_bases_dropdown = page.locator("div#id_audiences-ts-dropdown")
         self.knowledge_base_option = lambda name: page.locator(
             "//div[@id='id_audiences-ts-dropdown']"
-            f"//div[contains(@class,'option') and normalize-space(.)='{name}']")
+            "//div[contains(@class,'option') and normalize-space(.)=normalize-space("
+            f"concat('{name} ', span[contains(@class,'kb-audience-badge')]))]")
         self.non_matching_knowledge_base_option = lambda name: page.locator(
             "//div[@id='id_audiences-ts-dropdown']"
             f"//div[contains(@class,'option') and not(contains(normalize-space(.),'{name}'))]")

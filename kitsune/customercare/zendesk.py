@@ -13,6 +13,7 @@ from zenpy.lib.api_objects import OrganizationMembership, Ticket
 from zenpy.lib.api_objects import User as ZendeskUser
 from zenpy.lib.exception import APIException, RecordNotFoundException, ZenpyException
 
+from kitsune.customercare.markup import render_description
 from kitsune.customercare.models import SupportTicket, TicketHeld
 from kitsune.groups.models import GroupProfile
 from kitsune.products.utils import get_support_locale
@@ -420,6 +421,14 @@ class ZendeskClient:
             {"id": settings.ZENDESK_COUNTRY_FIELD_ID, "value": ticket_fields.get("country")},
         ]
 
+        if settings.ZENDESK_OS_DETAILS_FIELD_ID and ticket_fields.get("os_details"):
+            custom_fields.append(
+                {
+                    "id": settings.ZENDESK_OS_DETAILS_FIELD_ID,
+                    "value": ticket_fields["os_details"],
+                }
+            )
+
         if ticket_fields.get("update_channel"):
             custom_fields.append(
                 {
@@ -443,34 +452,31 @@ class ZendeskClient:
                 }
             )
 
+        description = ticket_fields.get("description")
         ticket_kwargs = {
             "subject": ticket_fields.get("subject")
             or f"{ticket_fields.get('product_title', 'Product')} support",
-            "comment": {"body": ticket_fields.get("description") or str(NO_RESPONSE)},
+            # Zendesk renders an end user's comment only from html_body, never Markdown in body.
+            "comment": (
+                {"html_body": render_description(description)}
+                if description
+                else {"body": str(NO_RESPONSE)}
+            ),
             "ticket_form_id": ticket_fields.get("ticket_form_id"),
         }
 
         if brand_id := ticket_fields.get("brand_id"):
             ticket_kwargs["brand_id"] = int(brand_id)
 
+        # The topic the person picked goes in the contact label field.
+        custom_fields.append(
+            {"id": settings.ZENDESK_CONTACT_LABEL_ID, "value": ticket_fields.get("category")}
+        )
+
         tags = []
-        # If this is the normal, athenticated form we want to use the category field
-        if user and user.is_authenticated:
-            custom_fields.append(
-                {"id": settings.ZENDESK_CATEGORY_FIELD_ID, "value": ticket_fields.get("category")},
-            )
-        # If this is the loginless form we want to use the contact label field (tag)
-        # and fix the category field to be "accounts"
-        else:
-            custom_fields.extend(
-                [
-                    {
-                        "id": settings.ZENDESK_CONTACT_LABEL_ID,
-                        "value": ticket_fields.get("category"),
-                    },
-                    {"id": settings.ZENDESK_CATEGORY_FIELD_ID, "value": "accounts"},
-                ]
-            )
+        if not (user and user.is_authenticated):
+            # Logged-out tickets always go to the accounts queue.
+            custom_fields.append({"id": settings.ZENDESK_CATEGORY_FIELD_ID, "value": "accounts"})
             tags.append(LOGINLESS_TAG)
 
         tags.extend(
