@@ -275,7 +275,14 @@ class ForParser:
         stripped = ",".join([x.strip() for x in attrs.split(",")])
         return "<for data-for=" + quoteattr(stripped) + ">"
 
-    _FOR_OR_CLOSER = re.compile(r"(\s*)" r"(\{for(?: +([^\}]*))?\}|{/for})" r"(\s*)", re.MULTILINE)
+    _FOR_OR_CLOSER = re.compile(
+        r"(\s*)"
+        r"(\{for(?: +([^\}]*))?\}|{/for})"
+        # HTML comments on the rest of the tag's line count as trailing
+        # whitespace, so a commented tag can still be on its own line:
+        r"((?:[ \t]*<!--.*?-->)*\s*)",
+        re.MULTILINE,
+    )
 
     @classmethod
     def strip_fors(cls, text):

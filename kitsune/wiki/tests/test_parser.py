@@ -659,6 +659,24 @@ class ForWikiTests(TestCase):
                 "<ul><li>Jumping</li><li>Rolling</li><li>Grazing</li></ul>"
                 "<p>They have high melting points.</p></div>",
             ),
+            # An HTML comment after a {for} or {/for} on its line keeps it block-level.
+            (
+                "{for mac}\nOne\n{/for}<!-- note -->\nTwo",
+                '<div class="for" data-for="mac"><p>One</p></div><p>Two</p>',
+            ),
+            (
+                "{for mac}\nOne\n{/for} <!-- a --> <!-- b -->\nTwo",
+                '<div class="for" data-for="mac"><p>One</p></div><p>Two</p>',
+            ),
+            (
+                "{for mac}<!-- note -->\nOne\n{/for}\nTwo",
+                '<div class="for" data-for="mac"><p>One</p></div><p>Two</p>',
+            ),
+            # Text after the comment still makes the {for} inline.
+            (
+                "Red {for}riding{/for}<!-- note --> hood",
+                '<p>Red <span class="for">riding</span> hood</p>',
+            ),
         ]
         for wiki, html in cases:
             with self.subTest(wiki=wiki):
@@ -766,6 +784,16 @@ class ForParserTests(TestCase):
                 "{for fx4}\n{for mac}Fx4{/for}\n{/for}\n{for fx3}\n{for mac}Fx3{/for}\n{/for}",
                 "\x910\x91\n\n\x911\x91Fx4\x91/sf\x91\n\n\x91/sf\x91\n\n"
                 "\x912\x91\n\n\x913\x91Fx3\x91/sf\x91\n\n\x91/sf\x91",
+            ),
+            # A comment on the tag's line counts as trailing whitespace...
+            (
+                "{for}\nblock\n{/for}<!-- c -->\nnext",
+                "\x910\x91\n\nblock\n\n\x91/sf\x91<!-- c -->\n\nnext",
+            ),
+            # ...but one on the next line is left where it is.
+            (
+                "{for}\nblock\n{/for}\n<!-- c -->\nnext",
+                "\x910\x91\n\nblock\n\n\x91/sf\x91\n\n<!-- c -->\nnext",
             ),
         ]
         for text, want in cases:
