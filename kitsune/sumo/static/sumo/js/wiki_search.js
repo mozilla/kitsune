@@ -76,7 +76,11 @@ document.addEventListener("DOMContentLoaded", function() {
             title: item.title
           }
         };
-        relatedDocsList.insertAdjacentHTML('beforeend', nunjucksEnv.render('wiki-related-doc.njk', context));
+        // Tom Select can render the same item more than once, so add each document to the list once.
+        // A leftover checked checkbox would be submitted, and the document would stay related.
+        if (!relatedDocsList.querySelector(`li[data-pk="${item.id}"]`)) {
+          relatedDocsList.insertAdjacentHTML('beforeend', nunjucksEnv.render('wiki-related-doc.njk', context));
+        }
 
         // This div is what TomSelect displays in the input field for the selected item
         return `<div>${escape(item.title)}</div>`;
