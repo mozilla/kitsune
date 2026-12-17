@@ -1,5 +1,6 @@
 import re
 from datetime import datetime
+from zoneinfo import ZoneInfo
 
 from django import forms
 from django.conf import settings
@@ -152,6 +153,11 @@ class UserForm(forms.ModelForm):
         }
 
 
+# tzdata keeps retired timezone names as aliases, so the timezone dropdown would list
+# both. Offer only the current name, and show it for profiles that saved the old one.
+RETIRED_TIMEZONES = {"Europe/Kiev": "Europe/Kyiv"}
+
+
 class ProfileForm(forms.ModelForm):
     """The form for editing the user's profile."""
 
@@ -185,6 +191,14 @@ class ProfileForm(forms.ModelForm):
         for field in list(self.fields.values()):
             if isinstance(field, forms.CharField):
                 field.empty_value = ""
+
+        timezone_field = self.fields["timezone"]
+        timezone_field.choices = [
+            (tz, label) for tz, label in timezone_field.choices if str(tz) not in RETIRED_TIMEZONES
+        ]
+        current_timezone = RETIRED_TIMEZONES.get(str(self.initial.get("timezone")))
+        if current_timezone:
+            self.initial["timezone"] = ZoneInfo(current_timezone)
 
 
 def username_allowed(username):
