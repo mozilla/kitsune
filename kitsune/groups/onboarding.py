@@ -11,7 +11,7 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils.translation import gettext as _
 from zenpy.lib.exception import APIException, ZenpyException
 
-from kitsune.customercare.models import ZendeskOrganization
+from kitsune.customercare.models import CompanyIdentity
 from kitsune.customercare.zendesk import (
     ZendeskClient,
     ZendeskProvisioningConflict,
@@ -156,7 +156,7 @@ def get_prepared_resources(invitation, *, root, for_update=False):
             code="resource_missing",
         )
     company = get_enterprise_company(root, pk=invitation.company_id, for_update=for_update)
-    mappings = ZendeskOrganization.objects.all()
+    mappings = CompanyIdentity.objects.all()
     users = User.all_users.all()
     profiles = Profile.all_profiles.all()
     if for_update:
@@ -231,9 +231,7 @@ def validate_zendesk_organization_id(zendesk_organization_id, *, company=None):
         return None
     if (
         company is not None
-        and ZendeskOrganization.objects.filter(
-            group_profile=company, zendesk_id=requested_id
-        ).exists()
+        and CompanyIdentity.objects.filter(group_profile=company, zendesk_id=requested_id).exists()
     ):
         return requested_id
     try:
@@ -267,7 +265,7 @@ def validate_zendesk_organization_id(zendesk_organization_id, *, company=None):
 
 
 def link_zendesk_organization(company, canonical_id):
-    mapping, _created = ZendeskOrganization.objects.select_for_update().get_or_create(
+    mapping, _created = CompanyIdentity.objects.select_for_update().get_or_create(
         group_profile=company
     )
     if not canonical_id or mapping.zendesk_id == canonical_id:
@@ -288,9 +286,7 @@ def link_zendesk_organization(company, canonical_id):
         with transaction.atomic():
             mapping.save(update_fields=["zendesk_id"])
     except IntegrityError:
-        conflicts = ZendeskOrganization.objects.filter(zendesk_id=canonical_id).exclude(
-            pk=mapping.pk
-        )
+        conflicts = CompanyIdentity.objects.filter(zendesk_id=canonical_id).exclude(pk=mapping.pk)
         if conflicts.exists():
             raise ValidationError(
                 {
@@ -303,11 +299,8 @@ def link_zendesk_organization(company, canonical_id):
         raise
 
 
-def create_enterprise_company(
-    *, actor, name: str, zendesk_organization_id: str | None = None
-) -> GroupProfile:
-    root = get_enterprise_root()
-    require_onboarding_allowed(actor, root)
+def clean_company_name(name: str) -> tuple[str, str]:
+    """Return the stripped company name and its slug, or raise a ValidationError on `name`."""
     name = name.strip()
     if not name or len(name) > Group._meta.get_field("name").max_length:
         raise ValidationError(
@@ -329,6 +322,31 @@ def create_enterprise_company(
                 )
             }
         )
+    return name, slug
+
+
+def add_enterprise_company(root, name: str, slug: str) -> GroupProfile:
+    """Create a company under the root; the caller holds the exclusive hierarchy lock."""
+    require_isolated_root(root)
+    require_unique_company_identity(name, slug)
+    try:
+        with transaction.atomic():
+            group = Group.objects.create(name=name)
+            company = GroupProfile.objects.add_child(
+                root, create_kwargs={"group": group, "slug": slug}
+            )
+    except IntegrityError:
+        require_unique_company_identity(name, slug)
+        raise
+    return company
+
+
+def create_enterprise_company(
+    *, actor, name: str, zendesk_organization_id: str | None = None
+) -> GroupProfile:
+    root = get_enterprise_root()
+    require_onboarding_allowed(actor, root)
+    name, slug = clean_company_name(name)
     require_unique_company_identity(name, slug)
     canonical_id = validate_zendesk_organization_id(zendesk_organization_id)
 
@@ -336,16 +354,7 @@ def create_enterprise_company(
     with lock_enterprise_hierarchy(exclusive=True):
         root = get_enterprise_root(for_update=True)
         require_onboarding_allowed(actor, root)
-        require_unique_company_identity(name, slug)
-        try:
-            with transaction.atomic():
-                group = Group.objects.create(name=name)
-                company = GroupProfile.objects.add_child(
-                    root, create_kwargs={"group": group, "slug": slug}
-                )
-        except IntegrityError:
-            require_unique_company_identity(name, slug)
-            raise
+        company = add_enterprise_company(root, name, slug)
         link_zendesk_organization(company, canonical_id)
         return company
 
@@ -409,9 +418,7 @@ def invite_enterprise_user(
                     code="company_conflict",
                 )
             mapping = (
-                ZendeskOrganization.objects.select_for_update()
-                .filter(group_profile=company)
-                .first()
+                CompanyIdentity.objects.select_for_update().filter(group_profile=company).first()
             )
             if invitation and mapping is None:
                 raise ValidationError(
@@ -454,7 +461,7 @@ def invite_enterprise_user(
                         return accepted
 
             if mapping is None:
-                ZendeskOrganization.objects.create(group_profile=company)
+                CompanyIdentity.objects.create(group_profile=company)
 
             created_user = user is None
             if created_user:

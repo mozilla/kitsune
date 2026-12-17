@@ -9,6 +9,7 @@ import AAQSystemInfo from "sumo/js/aaq";
 import { apiFetch } from "sumo/js/utils/fetch";
 import { getCookie } from "sumo/js/utils/cookie";
 import { serialize, slideToggle } from "sumo/js/utils/dom";
+import { init as initOSFields } from "sumo/js/os-fields";
 
 /*
 * questions.js
@@ -16,6 +17,9 @@ import { serialize, slideToggle } from "sumo/js/utils/dom";
 */
 
 document.addEventListener("DOMContentLoaded", async () => {
+  const form = document.querySelector("#question-form");
+  if (form) initOSFields(form);
+
   const body = document.querySelector("body.new-question");
   if (body) {
     const submitButton = body.querySelector('#question-form button[type="submit"]');

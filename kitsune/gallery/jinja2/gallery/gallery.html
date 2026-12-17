@@ -6,82 +6,69 @@
 {% endif %}
 {% set scripts = ('wiki', 'gallery') %}
 {% set crumbs = [(None, _('Image Gallery'))] %}
+{% if noindex %}
+  {% set meta = [('robots', 'noindex')] %}
+{% endif %}
 
-{% block masthead %}
-<section class="sumo-page-section--lg shade-bg">
-  <div class="mzp-l-content">
-    {{ breadcrumbs(crumbs, id='main-breadcrumbs') }}
-    <div class="sumo-l-two-col sidebar-on-right align-center cols-on-medium">
-      <div class="sumo-l-two-col--main">
-        <h1 class="sumo-page-heading no-logo">
-          <span class="product-title-text">{{ _('Image Gallery') }}</span>
-        </h1>
-      </div>
-      <div class="sumo-l-two-col--sidebar">
-        <nav id="doc-tools">
-          <ul class="sidebar-nav sidebar-folding">
-            {{ for_contributors_sidebar(user,
-                                        settings.WIKI_DEFAULT_LANGUAGE,
-                                        active='gallery.home',
-                                        menu="contributor-tools",
-                                        is_collapsible=True,
-                                        locale=locale) }}
-          </ul>
-        </nav>
-      </div>
-    </div>
-  </div>
-</section>
+{% block side_top %}
+  <nav id="doc-tools">
+    <ul class="sidebar-nav sidebar-folding">
+      {{ for_contributors_sidebar(user, settings.WIKI_DEFAULT_LANGUAGE, menu="contributor-tools", locale=request.LANGUAGE_CODE, is_collapsible=True, active="gallery.home") }}
+    </ul>
+  </nav>
 {% endblock %}
 
-{% block contentwrap %}
-<section class="sumo-page-section">
-  <div class="mzp-l-content">
-    <div class="sumo-l-two-col sidebar-on-right contributors">
-      <div class="sumo-l-two-col--one-half">
-        <div class="media-filters">
-          <form action="{{ url('gallery.search') }}" method="get" class="media-search simple-search-form" id="gallery-search">
-            <input class="searchbox" type="search" autocomplete="off" name="q" required="required" placeholder="{{ _('Search Gallery') }}" />
-            <button class="submit-button search-button" title="{{ _('Search') }}" type="submit">{{ _('Search') }}
-            </button>
-          </form>
-          <div id="locale-filter">
-            <form action="#" method="get">
-              <div class="field">
-                <label for="select-locale">{{ _('Show images for:') }}</label>
-                <select id="select-locale" name="lang" class="autosubmit">
-                  {% for lang in settings.LANGUAGE_CHOICES %}
-                    <option value="{{ lang[0] }}" {% if lang[0] == request.LANGUAGE_CODE %}selected="selected"{% endif %}>{{ lang[1] }} ({{ lang[0] }})</option>
-                  {% endfor %}
-                </select>
-                <noscript>
-                  <input type="submit" value="{{ _('Go') }}">
-                </noscript>
-              </div>
-            </form>
-          </div>
-        </div>
-      </div>
-
-      <div class="sumo-l-two-col--one-half">
-        <div class="media-filters">
-          {% if user.is_authenticated %}
-            <a id="btn-upload" class="media-search sumo-button primary-button" href="#">{{ _('Upload') }}</a>
-          {% endif %}
-        </div>
-      </div>
-    </div>
+{% block content %}
+  <div class="gallery-head">
+    <h1 class="sumo-page-heading">{{ _('Image Gallery') }}</h1>
+    {% if user.is_authenticated %}
+      <a id="btn-upload" class="sumo-button primary-button" href="#">{{ _('Upload') }}</a>
+    {% endif %}
   </div>
-</section>
+  {% if knowledge_base %}
+    <p class="gallery-viewing">{{ _('Private gallery: {name}')|f(name=knowledge_base.name) }}</p>
+  {% endif %}
 
-<section class="sumo-page-section">
-  <div class="mzp-l-content">
-  {% with media_list=media %}
+  {# Same filters and order as the editor's image picker. #}
+  <form id="gallery-search" class="gallery-filters" action="{{ url('gallery.gallery') }}" method="get">
+    <div class="gallery-field simple-search-form{% if knowledge_bases %} gallery-field--full{% endif %}">
+      <input class="searchbox" type="search" autocomplete="off" name="q" value="{{ q }}" placeholder="{{ _('Search Gallery') }}" aria-label="{{ _('Search Gallery') }}" />
+      <button class="submit-button search-button" title="{{ _('Search') }}" type="submit">{{ _('Search') }}</button>
+    </div>
+    <div class="gallery-field">
+      <label for="select-locale">{{ _('Show images for:') }}</label>
+      <select id="select-locale" name="locale" data-default="{{ request.LANGUAGE_CODE }}">
+        {% for code, name in settings.LANGUAGE_CHOICES %}
+          <option value="{{ code }}" {% if code == media_locale %}selected{% endif %}>{{ name }} ({{ code }})</option>
+        {% endfor %}
+      </select>
+    </div>
+    {% if knowledge_bases %}
+      <div class="gallery-field">
+        <label for="gallery-kb">{{ _('Knowledge base:') }}</label>
+        <select id="gallery-kb" name="kb">
+          <option value="">{{ _('Public') }}</option>
+          {% for kb in knowledge_bases %}
+            <option value="{{ kb.pk }}" {% if kb == knowledge_base %}selected{% endif %}>{{ kb.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+    {% endif %}
+  </form>
+
+  {% with media_list=media, show_titles=True %}
     {% include 'gallery/includes/media_list.html' %}
   {% endwith %}
-  </div>
-</section>
-{% if user.is_authenticated %}
-  {% include 'gallery/includes/upload_media_form.html' %}
-{% endif %}
+  {% if other_locales %}
+    <p>
+      {{ _('This gallery has images in:') }}
+      {% for code in other_locales %}
+        <a href="{{ media.url|urlparams(locale=code) }}">{{ settings.LANGUAGES_DICT[code.lower()] or code }}</a>{% if not loop.last %}, {% endif %}
+      {% endfor %}
+    </p>
+  {% endif %}
+
+  {% if user.is_authenticated %}
+    {% include 'gallery/includes/upload_media_form.html' %}
+  {% endif %}
 {% endblock %}

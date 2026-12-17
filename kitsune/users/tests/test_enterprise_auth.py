@@ -10,7 +10,7 @@ from django.utils import timezone
 from kombu.exceptions import OperationalError
 from requests import Timeout
 
-from kitsune.customercare.models import ZendeskOrganization
+from kitsune.customercare.models import CompanyIdentity
 from kitsune.customercare.zendesk import ZendeskProvisioningConflict
 from kitsune.groups.invitations import invitation_token
 from kitsune.groups.models import EnterpriseInvitation
@@ -40,7 +40,7 @@ class EnterpriseAuthFixtures(InvitationFixtures):
         Profile.all_profiles.filter(user_id=invitation.user_id).update(
             zendesk_id=str(200 + invitation.pk)
         )
-        ZendeskOrganization.objects.filter(group_profile=self.company).update(zendesk_id="101")
+        CompanyIdentity.objects.filter(group_profile=self.company).update(zendesk_id="101")
         self.company.group.user_set.add(invitation.user)
         invitation.status = EnterpriseInvitation.Status.READY
         invitation.expires_at = timezone.now() + timedelta(days=1)

@@ -2,24 +2,46 @@ import uuid
 from dataclasses import dataclass
 
 from django.contrib.auth.models import User
+from django.core.validators import RegexValidator
 from django.db import models
 from django.db.models import Q
 from django.db.models.functions import Substr
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy as _lazy
 from django.utils.translation import pgettext_lazy
+from markupsafe import Markup
 
+from kitsune.customercare.markup import plain_html, render_description
 from kitsune.groups.models import GroupProfile
-from kitsune.products.models import Product, ProductSupportConfig, Topic
+from kitsune.products.models import OSArchitecture, OSFamily, Product, ProductSupportConfig, Topic
 from kitsune.sumo.models import ModelBase
+from kitsune.sumo.sanitize import RESTRICTED_HTML_ATTRIBUTES, RESTRICTED_HTML_TAGS, clean
 
-# Products whose Zendesk product value differs from their slug.
-ZENDESK_PRODUCT_VALUES = {
-    "mozilla-vpn": "firefox-private-network-vpn",
-    "mobile": "firefox-android",
-    "ios": "firefox-ios",
+# All valid Zendesk product field values with related product information.
+ZENDESK_PRODUCTS: dict[str, dict[str, str | None]] = {
+    "mozilla-account": {"name": "Mozilla Account", "slug": "mozilla-account"},
+    "firefox-private-network-vpn": {"name": "Mozilla VPN", "slug": "mozilla-vpn"},
+    "relay": {"name": "Firefox Relay", "slug": "relay"},
+    "monitor": {"name": "Mozilla Monitor", "slug": "monitor"},
+    "mdn-plus": {"name": "MDN Plus", "slug": "mdn-plus"},
+    "vpn_relay_bundle": {"name": "VPN + Relay Bundle", "slug": None},
+    "firefox-android": {"name": "Firefox for Android", "slug": "mobile"},
+    "firefox-ios": {"name": "Firefox for iOS", "slug": "ios"},
+    "firefox": {"name": "Firefox", "slug": "firefox"},
+    "firefox-enterprise": {"name": "Firefox Enterprise", "slug": "firefox-enterprise"},
+    "thunderbird": {"name": "Thunderbird", "slug": "thunderbird"},
+    "thunderbird-android": {"name": "Thunderbird for Android", "slug": "thunderbird-android"},
 }
+
+
+def zendesk_value_for(product):
+    """Return the Zendesk product value for a SUMO product."""
+    for value, details in ZENDESK_PRODUCTS.items():
+        if details["slug"] == product.slug:
+            return value
+    return product.slug
 
 
 class MissingTicketContext(Exception):
@@ -40,13 +62,13 @@ def accepted_context_for(product, zendesk_config, coverage=None, *, topics=None)
     context = {
         "form_id": zendesk_config.ticket_form_id,
         "brand_id": zendesk_config.brand_id,
-        "product_value": ZENDESK_PRODUCT_VALUES.get(product.slug, product.slug),
+        "product_value": zendesk_value_for(product),
         "skip_spam": zendesk_config.skip_spam_moderation,
         "automation_tags": automation_tags,
     }
     if coverage:
         company = coverage.contract.company
-        organization, _ = ZendeskOrganization.objects.get_or_create(group_profile=company)
+        organization, _ = CompanyIdentity.objects.get_or_create(group_profile=company)
         context.update(
             product_value=coverage.zendesk_product_value,
             skip_spam=True,
@@ -57,23 +79,42 @@ def accepted_context_for(product, zendesk_config, coverage=None, *, topics=None)
     return context
 
 
-class ZendeskOrganizationQuerySet(models.QuerySet):
+class CompanyIdentityQuerySet(models.QuerySet):
     def linked_ids(self):
         return self.exclude(Q(zendesk_id__isnull=True) | Q(zendesk_id="")).values_list(
             "zendesk_id", flat=True
         )
 
 
-class ZendeskOrganization(ModelBase):
+SALESFORCE_ID_PATTERN = r"\A[A-Za-z0-9]{18}\Z"
+
+
+class CompanyIdentity(ModelBase):
     """Company-wide identity shared by its product support configurations."""
 
     group_profile = models.OneToOneField(
-        GroupProfile, on_delete=models.CASCADE, related_name="zendesk_organization"
+        GroupProfile, on_delete=models.CASCADE, related_name="identity"
     )
     external_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     zendesk_id = models.CharField(max_length=255, unique=True, null=True, blank=True)
+    salesforce_account_id = models.CharField(
+        max_length=18,
+        unique=True,
+        null=True,
+        blank=True,
+        validators=[
+            RegexValidator(
+                SALESFORCE_ID_PATTERN, _lazy("Enter an 18-character Salesforce Account ID.")
+            )
+        ],
+    )
 
-    objects = ZendeskOrganizationQuerySet.as_manager()
+    objects = CompanyIdentityQuerySet.as_manager()
+
+    class Meta:
+        # Renaming the table would fail the old code still running during a deploy.
+        db_table = "customercare_zendeskorganization"
+        verbose_name_plural = _lazy("Company identities")
 
 
 @dataclass(frozen=True)
@@ -227,6 +268,7 @@ class SupportTicket(ModelBase):
     category = models.CharField(max_length=255)
     email = models.EmailField()
     os = models.CharField(max_length=50, blank=True, default="")
+    os_details = models.JSONField(default=dict, db_default={}, blank=True)
     country = models.CharField(max_length=255, blank=True, default="")
     update_channel = models.CharField(max_length=100, blank=True, default="")
     policy_distribution = models.CharField(max_length=255, blank=True, default="")
@@ -332,6 +374,22 @@ class SupportTicket(ModelBase):
     def channel(self):
         return "direct_support"
 
+    def os_details_text(self) -> str:
+        details = self.os_details
+        if not details:
+            return ""
+
+        head = details.get("release_label")
+        if not head:
+            head = str(OSFamily(details["family"]).label)
+            if other := details.get("other"):
+                # L10n: An operating system family and the name typed by the user, e.g. "Linux: Slackware 15".
+                head = _("{family}: {name}").format(family=head, name=" ".join(other.split()))
+        parts = [head]
+        if architecture := details.get("architecture"):
+            parts.append(str(OSArchitecture(architecture).label))
+        return ", ".join(parts)
+
     @property
     def is_syncable(self):
         """True if the ticket can be synced with Zendesk."""
@@ -366,6 +424,22 @@ class SupportTicket(ModelBase):
         # would be a webhook-appended reply.
         first_reply_index = 0 if self.last_synced_at is None else 1
         return [c for c in self.comments[first_reply_index:] if c.get("public", False)]
+
+    @property
+    def description_html(self):
+        """The description as safe HTML; once synced, Zendesk's copy of it (the first comment)."""
+        if self.last_synced_at is None:
+            return Markup(render_description(self.description))
+        if self.comments:
+            return Markup(
+                clean(
+                    self.comments[0].get("body", ""),
+                    tags=RESTRICTED_HTML_TAGS,
+                    attributes=RESTRICTED_HTML_ATTRIBUTES,
+                    strip=True,
+                )
+            )
+        return Markup(plain_html(self.description))
 
     @classmethod
     def statuses_in_group(cls, group):

@@ -5,7 +5,7 @@ from django.db import transaction
 from django.db.models.signals import m2m_changed, post_save, pre_delete
 from django.dispatch import receiver
 
-from kitsune.customercare.models import ZendeskOrganization
+from kitsune.customercare.models import CompanyIdentity
 from kitsune.groups.membership import (
     company_organization_ids,
     enterprise_profiles,
@@ -159,7 +159,7 @@ def remove_deleted_user_memberships(sender, instance, using, **kwargs):
         return
 
     organization_ids = tuple(
-        ZendeskOrganization.objects.using(using).linked_ids().order_by("zendesk_id")
+        CompanyIdentity.objects.using(using).linked_ids().order_by("zendesk_id")
     )
     if not organization_ids:
         return

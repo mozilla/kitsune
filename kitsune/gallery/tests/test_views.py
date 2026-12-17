@@ -1,5 +1,6 @@
 import json
 from unittest import mock
+from urllib.parse import quote
 
 from django.test import override_settings
 from parameterized import parameterized
@@ -140,16 +141,17 @@ class SearchTests(TestCase):
     def test_image_search(self):
         ImageFactory(title="fx2-quicktimeflash.png")
         ImageFactory(title="another-image.png")
-        url = reverse("gallery.search")
+        url = reverse("gallery.gallery")
         response = self.client.get(url, {"q": "quicktime"}, follow=True)
         doc = pq(response.content)
         self.assertEqual(1, len(doc("#media-list li")))
+        self.assertEqual("noindex", doc('meta[name="robots"]').attr("content"))
 
     def test_search_description(self):
         ImageFactory(description="This image was automatically migrated")
         ImageFactory(description="This image was automatically migrated")
         ImageFactory(description="This image was automatically")
-        url = reverse("gallery.search")
+        url = reverse("gallery.gallery")
         response = self.client.get(url, {"q": "migrated"}, follow=True)
         doc = pq(response.content)
         self.assertEqual(2, len(doc("#media-list li")))
@@ -157,10 +159,16 @@ class SearchTests(TestCase):
 
 class GalleryTests(TestCase):
     def test_redirect(self):
-        """/gallery redirects to /gallery/images"""
-        response = self.client.get(reverse("gallery.home", locale="en-US"), follow=False)
-        self.assertEqual(301, response.status_code)
-        self.assertEqual("/en-US/gallery/images", response["location"])
+        """/gallery and the old search page redirect to /gallery/images"""
+        cases = [
+            ("gallery.home", "", "/en-US/gallery/images"),
+            ("gallery.search", "?q=fox", "/en-US/gallery/images?q=fox"),
+        ]
+        for name, query, location in cases:
+            with self.subTest(name):
+                response = self.client.get(reverse(name, locale="en-US") + query)
+                self.assertEqual(301, response.status_code)
+                self.assertEqual(location, response["location"])
 
 
 def listed_titles(response):
@@ -347,9 +355,13 @@ class PrivateUploadTests(PrivateKnowledgeBases, TestCase):
             )
         else:
             self.assertEqual(200, response.status_code)
-            errors = pq(response.content)("#gallery-upload-image .errorlist li")
+            doc = pq(response.content)
+            errors = doc("#gallery-upload-image .errorlist li")
             self.assertEqual("Image with this Locale and Title already exists.", errors.text())
             self.assertIs(True, draft.is_draft)
+            # The page shows the draft's gallery.
+            viewed = "" if draft_kb == "public" else self.choice(draft_kb)
+            self.assertEqual(viewed, doc("#gallery-kb").val())
 
 
 class PrivateListingTests(PrivateKnowledgeBases, TestCase):
@@ -358,13 +370,14 @@ class PrivateListingTests(PrivateKnowledgeBases, TestCase):
         self.public = ImageFactory(title="Public shot", locale="en-US")
         self.private = ImageFactory(title="Foo shot", locale="en-US", audience=self.foo)
         ImageFactory(title="Foo draft shot", locale="en-US", audience=self.foo, is_draft=True)
+        ImageFactory(title="Public draft shot", locale="en-US", is_draft=True)
 
     @parameterized.expand(["gallery", "search", "gallery_async", "api_list"])
     def test_listings_public_only(self, listing):
         self.login("staff")
         url = {
             "gallery": reverse("gallery.gallery"),
-            "search": urlparams(reverse("gallery.search"), q="shot"),
+            "search": urlparams(reverse("gallery.gallery"), q="shot"),
             "gallery_async": reverse("gallery.async"),
             "api_list": urlparams(reverse("image-list"), locale="en-US"),
         }[listing]
@@ -408,6 +421,48 @@ class PrivateListingTests(PrivateKnowledgeBases, TestCase):
         self.assertEqual(["Foo shot"] if private else ["Public shot"], listed_titles(response))
         self.assertEqual(private, private_headers(response))
 
+    @override_settings(CACHE_MIDDLEWARE_SECONDS=3600, GTM_CONTAINER_ID="GTM-TEST")
+    def test_gallery_kb_filter(self):
+        """Readers of the knowledge base see its images. Everyone else is redirected."""
+        url = urlparams(reverse("gallery.gallery"), kb=self.foo.pk, q="shot")
+        public_url = reverse("gallery.gallery")
+        cases = [
+            ("foo_member", True, None),
+            ("staff", True, None),
+            ("bar_member", True, public_url),
+            ("no_access", True, public_url),
+            ("foo_member", False, public_url),
+            ("anonymous", True, f"{reverse('users.login')}?next={quote(url)}"),
+        ]
+        for viewer, enabled, redirect in cases:
+            with (
+                self.subTest(viewer=viewer, enabled=enabled),
+                self.settings(**({} if enabled else PRIVATE_UPLOADS_OFF)),
+            ):
+                self.login(viewer)
+                response = self.client.get(url)
+
+                if redirect is None:
+                    content = response.content.decode()
+                    self.assertEqual(["Foo shot"], listed_titles(response))
+                    self.assertIn(PRIVATE_MEDIA_URL, content)
+                    self.assertTrue(private_headers(response))
+                    self.assertNotIn("/gtm-snippet.", content)
+                    continue
+
+                self.assertRedirects(response, redirect, fetch_redirect_response=False)
+                self.assertTrue(private_headers(response))
+                if redirect == public_url:
+                    page = self.client.get(redirect)
+                    content = page.content.decode()
+                    self.assertEqual(["Public shot"], listed_titles(page))
+                    self.assertNotIn(PRIVATE_MEDIA_URL, content)
+                    # The notice shows neither the knowledge base's name nor its id.
+                    notice = pq(content)("#user-messages").text()
+                    self.assertTrue(notice)
+                    self.assertNotIn(self.foo.name, notice)
+                    self.assertNotIn(str(self.foo.pk), notice)
+
 
 class PrivateMediaPageTests(PrivateKnowledgeBases, TestCase):
     @parameterized.expand(list(MEDIA_PAGES))
@@ -436,3 +491,12 @@ class PrivateMediaPageTests(PrivateKnowledgeBases, TestCase):
         self.foo.save()
         with self.settings(**PRIVATE_UPLOADS_OFF):
             self.assertEqual(404, self.client.get(urls[private]).status_code)
+
+    def test_delete_returns_to_the_images_gallery(self):
+        image = ImageFactory(audience=self.foo, creator=self.users["foo_member"], locale="de")
+        self.login("foo_member")
+
+        response = self.client.post(reverse("gallery.delete_media", args=[image.pk]))
+
+        gallery_url = urlparams(reverse("gallery.gallery"), kb=self.foo.pk, locale="de")
+        self.assertRedirects(response, gallery_url, fetch_redirect_response=False)

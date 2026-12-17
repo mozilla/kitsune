@@ -4,12 +4,12 @@ from unittest.mock import MagicMock, Mock, patch
 import requests
 from django.core.exceptions import ImproperlyConfigured
 from django.test import override_settings
-from django.utils import timezone
+from django.utils import timezone, translation
 from django.utils.dateparse import parse_datetime
 from waffle.testutils import override_switch
 from zenpy.lib.exception import APIException, RecordNotFoundException
 
-from kitsune.customercare.models import SupportTicket, ZendeskOrganization, accepted_context_for
+from kitsune.customercare.models import CompanyIdentity, SupportTicket, accepted_context_for
 from kitsune.customercare.tests import EnterpriseTicketFactory, SupportTicketFactory
 from kitsune.customercare.utils import (
     adopt_chat_ticket,
@@ -180,6 +180,8 @@ class SendSupportTicketToZendeskTests(TestCase):
         self.submission.category = "test"
         self.submission.email = "test@example.com"
         self.submission.os = "win64"
+        self.submission.os_details = {}
+        self.submission.os_details_text.return_value = ""
         self.submission.country = "US"
         self.submission.update_channel = ""
         self.submission.policy_distribution = ""
@@ -294,7 +296,7 @@ class TicketContextCreationAndDeliveryTests(TestCase):
             zendesk_config=self.zendesk_config,
             zendesk_product_value="enterprise-vpn",
         )
-        self.organization = ZendeskOrganization.objects.create(
+        self.organization = CompanyIdentity.objects.create(
             group_profile=self.coverage.contract.company, zendesk_id="321"
         )
         self.user = UserFactory(profile__zendesk_id="456")
@@ -376,6 +378,24 @@ class TicketContextCreationAndDeliveryTests(TestCase):
                     self.assertEqual(fields["organization_id"], self.organization.zendesk_id)
                 else:
                     self.assertNotIn("organization_id", fields)
+
+    @patch("kitsune.customercare.utils.ZendeskClient")
+    @translation.override("fr")
+    def test_send_passes_the_os_details_line_in_english(self, mock_client):
+        ticket = EnterpriseTicketFactory(
+            user=self.user,
+            coverage=self.coverage,
+            os="linux_arm64",
+            os_details={"family": "other", "other": "FreeBSD 14", "architecture": "arm64"},
+        )
+        mock_client.return_value.create_ticket.return_value = Mock(ticket=Mock(id=12345))
+        ticket.refresh_from_db()
+
+        self.assertTrue(send_support_ticket_to_zendesk(ticket))
+
+        fields = mock_client.return_value.create_ticket.call_args.args[1]
+        self.assertEqual(fields["os_details"], "Other: FreeBSD 14, ARM64")
+        self.assertEqual(fields["os"], "linux_arm64")
 
     def test_automation_tags_use_snapshot_but_taxonomy_tags_stay_live(self):
         topic = TopicFactory(products=[self.product], title="Deployment", legacy_tag="technical")
@@ -598,24 +618,39 @@ class SyncTicketFromZendeskTests(TestCase):
         self.assertEqual(self.ticket.subject, ("Conversation with " + "x" * 255)[:255])
 
     @patch("kitsune.customercare.utils.fetch_zendesk_ticket_data")
-    def test_skips_deleted_ticket(self, mock_fetch):
-        self.ticket.zd_deleted_at = timezone.now()
-        self.ticket.save(update_fields=["zd_deleted_at"])
+    def test_deleted_mark_follows_zendesk(self, mock_fetch):
+        """Zendesk's answer marks a ticket as deleted or restores it."""
+        found = (
+            MagicMock(
+                status="open", updated_at=timezone.now(), subject="Help", description="Help"
+            ),
+            [],
+        )
+        first_deleted_at = timezone.now() - timedelta(days=1)
+        for marked_deleted, skip_deleted, zendesk_answer, asks_zendesk, ends_deleted in (
+            (False, True, RecordNotFoundException, True, True),
+            (True, True, found, False, True),
+            (True, False, RecordNotFoundException, True, True),
+            (True, False, found, True, False),
+        ):
+            with self.subTest(
+                marked_deleted=marked_deleted,
+                skip_deleted=skip_deleted,
+                found=zendesk_answer is found,
+            ):
+                mock_fetch.reset_mock()
+                # A list makes the mock return the item, or raise it if it is an error.
+                mock_fetch.side_effect = [zendesk_answer]
+                self.ticket.update(zd_deleted_at=first_deleted_at if marked_deleted else None)
 
-        sync_ticket_from_zendesk(self.ticket)
+                sync_ticket_from_zendesk(self.ticket, skip_deleted=skip_deleted)
 
-        mock_fetch.assert_not_called()
-
-    @patch(
-        "kitsune.customercare.utils.fetch_zendesk_ticket_data",
-        side_effect=RecordNotFoundException,
-    )
-    def test_record_not_found_marks_ticket_deleted(self, mock_fetch):
-        """A ticket deleted in Zendesk before we fetch it self-heals to read-only."""
-        sync_ticket_from_zendesk(self.ticket)
-
-        self.ticket.refresh_from_db()
-        self.assertIsNotNone(self.ticket.zd_deleted_at)
+                self.assertEqual(mock_fetch.called, asks_zendesk)
+                self.ticket.refresh_from_db()
+                self.assertEqual(self.ticket.zd_deleted_at is not None, ends_deleted)
+                if marked_deleted and ends_deleted:
+                    # A ticket that stays deleted keeps the time it was first marked.
+                    self.assertEqual(self.ticket.zd_deleted_at, first_deleted_at)
 
 
 def chatter(company, fxa_uid="fxa-123"):

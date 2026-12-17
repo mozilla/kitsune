@@ -156,7 +156,16 @@ class TicketDetailViewTests(TestCase):
     def test_product_and_topic_titles_are_localized(self):
         product = ProductFactory(title="Firefox Focus", slug="focus")
         topic = TopicFactory(title="Battery life", slug="battery-life", products=[product])
-        ticket = SupportTicketFactory(user=self.owner, product=product, topic=topic)
+        ticket = SupportTicketFactory(
+            user=self.owner,
+            product=product,
+            topic=topic,
+            os_details={
+                "family": "linux",
+                "release": "ubuntu-24.04",
+                "release_label": "Ubuntu 24.04 LTS",
+            },
+        )
         self.client.force_login(self.owner)
 
         with translated_db_strings(
@@ -180,6 +189,7 @@ class TicketDetailViewTests(TestCase):
         self.assertNotIn("Firefox Focus", context)
         self.assertIn("Akkulaufzeit", context)
         self.assertNotIn("Battery life", context)
+        self.assertIn("Ubuntu 24.04 LTS", context)
 
     def test_other_user_gets_404(self):
         self.client.force_login(self.other)

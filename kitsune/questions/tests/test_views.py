@@ -9,6 +9,7 @@ from pyquery import PyQuery as pq
 from kitsune.flagit.models import FlaggedObject
 from kitsune.products.models import ProductSupportConfig
 from kitsune.products.tests import (
+    OSReleaseFactory,
     ProductFactory,
     ProductSupportConfigFactory,
     TopicFactory,
@@ -143,6 +144,19 @@ class AAQTests(TestCase):
         assert not template_used(response, "users/auth.html")
         assert template_used(response, "questions/new_question.html")
 
+    def test_subscriber_is_pointed_to_their_support_team(self):
+        vpn = ProductFactory(slug="mozilla-vpn")
+        ProductSupportConfigFactory(
+            product=vpn, zendesk_config=ZendeskConfigFactory(), subscription_only=True
+        )
+        user = UserFactory()
+        user.profile.products.add(vpn)
+        self.client.force_login(user)
+        response = self.client.get(reverse("questions.aaq_step3", args=["firefox"]))
+        support_form = reverse("questions.aaq_step3", args=["mozilla-vpn"])
+        links = pq(response.content)(f'#question-form .info a[href="{support_form}"]')
+        self.assertEqual(len(links), 1)
+
 
 class AAQZendeskRedirectLocaleTests(TestCase):
     """Tests that the Zendesk redirect preserves the original locale for the community switcher."""
@@ -209,6 +223,37 @@ class AAQZendeskRedirectLocaleTests(TestCase):
         )
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'value="Germany"')
+
+
+class AAQZendeskFormTests(TestCase):
+    def test_zendesk_form_renders_os_fields(self):
+        product = ProductFactory(title="Mozilla VPN", slug="mozilla-vpn", codename="vpn")
+        ProductSupportConfigFactory(
+            product=product,
+            zendesk_config=ZendeskConfigFactory(enable_os_field=True),
+            default_support_type=ProductSupportConfig.SUPPORT_TYPE_ZENDESK,
+        )
+        OSReleaseFactory(
+            family="linux", slug="ubuntu-24.04", name="Ubuntu 24.04 LTS", keywords="noble"
+        )
+        user = UserFactory()
+        self.client.login(username=user.username, password="testpass")
+
+        response = self.client.get(
+            reverse("questions.aaq_step3", locale="en-US", args=["mozilla-vpn"])
+        )
+
+        self.assertEqual(response.status_code, 200)
+        doc = pq(response.content)
+        group = doc("li.os-fields[data-os-fields]")
+        self.assertEqual(len(group), 1)
+        for part in (
+            "input[type=radio][name=os_family]",
+            "select#id_os_release",
+            "input#id_os_other",
+        ):
+            self.assertTrue(group(part), part)
+        self.assertEqual(len(group("[data-os-part][hidden]")), 0)
 
 
 class TestQuestionUpdates(TestCase):
@@ -1062,7 +1107,7 @@ class TestEditDetails(TestCase):
         response = self._request(data=data)
         self.assertEqual(400, response.status_code)
 
-        data = {"product": self.product.id, "topic": self.topic.id, "locale": "zu"}
+        data = {"product": self.product.id, "topic": self.topic.id, "locale": "de"}
         response = self._request(data=data)
         self.assertEqual(400, response.status_code)
 

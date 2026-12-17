@@ -16,6 +16,7 @@ from kitsune.products.routing import (
     ChatSupport,
     EnterpriseSupport,
     SupportAction,
+    get_subscriber_support_products,
     route_support,
 )
 from kitsune.products.tests import (
@@ -138,7 +139,20 @@ class SupportRoutingTests(TestCase):
                 ProductSupportConfig.SUPPORT_TYPE_REDIRECT,
             ),
             ("non-subscriber", self.user, True, None, ProductSupportConfig.SUPPORT_TYPE_HIDE),
-            ("anonymous", AnonymousUser(), True, None, ProductSupportConfig.SUPPORT_TYPE_HIDE),
+            (
+                "anonymous",
+                AnonymousUser(),
+                True,
+                None,
+                ProductSupportConfig.SUPPORT_TYPE_REQUIRE_LOGIN,
+            ),
+            (
+                "anonymous with a redirect product",
+                AnonymousUser(),
+                True,
+                ProductFactory(),
+                ProductSupportConfig.SUPPORT_TYPE_REQUIRE_LOGIN,
+            ),
             ("gate off", self.user, False, None, ProductSupportConfig.SUPPORT_TYPE_ZENDESK),
         ):
             with self.subTest(name):
@@ -150,6 +164,37 @@ class SupportRoutingTests(TestCase):
                 product_support = route_support(request, self.product).product_support
                 self.assertEqual(product_support.support_type, expected)
                 self.assertFalse(product_support.can_switch)
+
+    def test_get_subscriber_support_products(self):
+        zendesk_config = ZendeskConfigFactory()
+        config = ProductSupportConfigFactory(product=self.product, zendesk_config=zendesk_config)
+        subscriber = UserFactory()
+        subscriber.profile.products.add(self.product)
+        for name, user, changes, expected in (
+            ("subscriber", subscriber, {}, [self.product]),
+            ("non-subscriber", self.user, {}, []),
+            ("anonymous", AnonymousUser(), {}, []),
+            ("gate off", subscriber, {"subscription_only": False}, []),
+            ("inactive config", subscriber, {"is_active": False}, []),
+            (
+                "forum only",
+                subscriber,
+                {"zendesk_config": None, "forum_config": AAQConfigFactory()},
+                [],
+            ),
+        ):
+            with self.subTest(name):
+                fields = {
+                    "subscription_only": True,
+                    "is_active": True,
+                    "zendesk_config": zendesk_config,
+                    "forum_config": None,
+                    **changes,
+                }
+                for field, value in fields.items():
+                    setattr(config, field, value)
+                config.save()
+                self.assertEqual(get_subscriber_support_products(user), expected)
 
 
 class EnterpriseSupportRoutingTests(TestCase):
@@ -509,7 +554,10 @@ class SupportPresentationTests(TestCase):
                 product=self.vpn,
                 contract=SupportContractFactory(company=renewed_company, **period),
             )
-        vpn_hidden = {"current_support_type": ProductSupportConfig.SUPPORT_TYPE_HIDE}
+        vpn_require_login = {
+            "current_support_type": ProductSupportConfig.SUPPORT_TYPE_REQUIRE_LOGIN,
+            "product_slug": self.vpn.slug,
+        }
         vpn_ticket = self.presented(self.vpn, "zendesk")
         forum = self.presented(self.forum_product, "forum")
         forum_enterprise = self.presented(self.forum_product, "zendesk", can_switch=True)
@@ -517,7 +565,7 @@ class SupportPresentationTests(TestCase):
         covered_products = [self.vpn, self.forum_product, self.unconfigured]
         covered_contexts = (vpn_ticket, forum_enterprise, unconfigured_enterprise)
         for persona, user, products, contexts in (
-            ("anonymous", AnonymousUser(), [], (vpn_hidden, forum, {})),
+            ("anonymous", AnonymousUser(), [], (vpn_require_login, forum, {})),
             ("subscriber", self.user(subscribed=True), [], (vpn_ticket, forum, {})),
             ("company member", self.user(self.company), covered_products, covered_contexts),
             (

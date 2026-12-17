@@ -376,6 +376,14 @@ class BasePage:
         """Returns whether the checkbox matched by the locator is checked."""
         return locator.is_checked()
 
+    def _is_image_loaded(self, locator: Locator) -> bool:
+        """Whether the image file was downloaded, not just its alt text rendered."""
+        locator.scroll_into_view_if_needed()
+        return locator.evaluate(
+            "img => img.complete ? img.naturalWidth > 0 : new Promise(resolve => {"
+            " img.addEventListener('load', () => resolve(img.naturalWidth > 0), {once: true});"
+            " img.addEventListener('error', () => resolve(false), {once: true}); })")
+
     def _wait_for_locator(self, locator: Locator, timeout=3500, raise_exception=False):
         """Waits for a locator to become visible.
 

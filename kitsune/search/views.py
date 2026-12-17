@@ -263,6 +263,7 @@ def simple_search(request):
     # Compute the support AAQ URL for the "Still need help?" card.
     # Its presence/absence controls whether the card is shown.
     is_ticketed = False
+    requires_login = False
     support_aaq_url = None
     if not settings.READ_ONLY:
         if product:
@@ -271,10 +272,12 @@ def simple_search(request):
                 support_aaq_url = get_aaq_url(aaq_context)
                 support_type = aaq_context["current_support_type"]
                 is_ticketed = support_type == ProductSupportConfig.SUPPORT_TYPE_ZENDESK
+                requires_login = support_type == ProductSupportConfig.SUPPORT_TYPE_REQUIRE_LOGIN
         else:
             support_aaq_url = reverse("questions.aaq_step1")
     data["support_aaq_url"] = support_aaq_url
     data["is_ticketed"] = is_ticketed
+    data["requires_login"] = requires_login
 
     json_data = JSONRenderer().render(data)
     return HttpResponse(

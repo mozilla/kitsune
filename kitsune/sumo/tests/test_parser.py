@@ -4,18 +4,23 @@ from unittest.mock import patch
 from django.conf import settings
 from pyquery import PyQuery as pq
 
+from kitsune.forums.tests import PostFactory as ForumPostFactory
 from kitsune.gallery.tests import ImageFactory, TemporaryMediaRoots
+from kitsune.kbforums.tests import PostFactory as KBForumPostFactory
+from kitsune.questions.tests import AnswerFactory, QuestionFactory
 from kitsune.sumo.parser import (
     ALLOWED_ATTRIBUTES,
     BASE_ALLOWED_ATTRIBUTES,
     IMAGE_PARAM_VALUES,
     IMAGE_PARAMS,
+    WIKI_HOOK_CLASSES,
     WikiParser,
     _get_wiki_link,
     build_hook_params,
     get_object_fallback,
     wiki_to_html,
 )
+from kitsune.sumo.templatetags.jinja_helpers import wiki_to_html_questions
 from kitsune.sumo.tests import TestCase
 from kitsune.wiki.models import Document
 from kitsune.wiki.tests import ApprovedRevisionFactory, AudienceFactory, DocumentFactory
@@ -656,3 +661,49 @@ class AllowedAttributesTests(TestCase):
         """ALLOWED_ATTRIBUTES (wiki) generates anchor ids on headings."""
         result = pq(wiki_to_html('<h2 id="sec">Title</h2>', attributes=ALLOWED_ATTRIBUTES))("h2")
         self.assertIsNotNone(result.attr("id"))
+
+
+class WikiHookClassesTests(TemporaryMediaRoots, TestCase):
+    """Questions, forum posts and KB discussions keep only the classes our hooks write."""
+
+    def test_list_matches_what_the_hooks_write(self):
+        """Fails when a hook writes a class that is missing from WIKI_HOOK_CLASSES."""
+        ImageFactory(title="shot.png")
+        markup = "\n\n".join(
+            [
+                "[[Image:shot.png]]",
+                "[[Image:shot.png|align=none]]",
+                "[[Image:shot.png|align=left]]",
+                "[[Image:shot.png|align=center]]",
+                "[[Image:shot.png|align=right]]",
+                "[[Image:shot.png|page=No such page]]",
+                "[[No such page]]",
+                "[[Button:refresh]]",
+                "[[Button:preferences]]",
+            ]
+        )
+
+        unfiltered = wiki_to_html(markup, attributes=BASE_ALLOWED_ATTRIBUTES)
+        filtered = wiki_to_html(
+            markup, attributes=BASE_ALLOWED_ATTRIBUTES, classes=WIKI_HOOK_CLASSES
+        )
+
+        written = set()
+        for element in pq(f"<div>{unfiltered}</div>")("[class]"):
+            written.update(element.get("class").split())
+        self.assertEqual(WIKI_HOOK_CLASSES, written)
+        self.assertEqual(unfiltered, filtered)
+
+    def test_user_content_drops_other_classes(self):
+        """Every place that shows user-written wiki text applies the filter."""
+        content = '[https://attacker.com/ "<img src="x.png" class="mzp-c-modal wiki-image">]'
+        rendered = {
+            "question": QuestionFactory(content=content).content_parsed,
+            "answer": AnswerFactory(content=content).content_parsed,
+            "forum post": ForumPostFactory(content=content).content_parsed,
+            "kb discussion post": KBForumPostFactory(content=content).content_parsed,
+            "wiki_to_html_questions": wiki_to_html_questions(content),
+        }
+        for name, html in rendered.items():
+            with self.subTest(name):
+                self.assertEqual("wiki-image", pq(html)("img").attr("class"))

@@ -127,7 +127,7 @@ class KnowledgeBaseForm(forms.Form):
         label=_lazy("Who can see this image"), help_text=KNOWLEDGE_BASE_HELP_TEXT
     )
 
-    def __init__(self, *args, knowledge_bases, draft=None, preselect=None, **kwargs):
+    def __init__(self, *args, knowledge_bases, draft=None, viewed=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.knowledge_bases = {str(kb.pk): kb for kb in knowledge_bases}
 
@@ -140,11 +140,14 @@ class KnowledgeBaseForm(forms.Form):
 
         field = self.fields["knowledge_base"]
         field.choices = choices
+        # The menu goes back to the gallery being viewed once a draft is gone.
+        default = str(viewed.pk) if viewed else ""
+        field.widget.attrs["data-default"] = default
         if draft:
             field.disabled = True
             field.initial = str(draft.audience_id) if draft.is_private else PUBLIC_KNOWLEDGE_BASE
-        elif preselect in self.knowledge_bases:
-            field.initial = preselect
+        else:
+            field.initial = default
 
     def clean_knowledge_base(self):
         choice = self.cleaned_data["knowledge_base"]

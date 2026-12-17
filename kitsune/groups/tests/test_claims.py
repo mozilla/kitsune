@@ -16,7 +16,7 @@ from post_office.mail import get_queued
 from post_office.models import STATUS, Email
 from pyquery import PyQuery as pq
 
-from kitsune.customercare.models import ZendeskOrganization
+from kitsune.customercare.models import CompanyIdentity
 from kitsune.customercare.zendesk import ZendeskProvisioningConflict
 from kitsune.groups.invitations import (
     INVITATION_ERRORS,
@@ -48,7 +48,7 @@ class EnterpriseClaimTests(InvitationFixtures, TestCase):
         super().setUp()
         self.invitation = self.invite()
         self.user = User.all_users.get(pk=self.invitation.user_id)
-        ZendeskOrganization.objects.filter(group_profile=self.company).update(zendesk_id="456")
+        CompanyIdentity.objects.filter(group_profile=self.company).update(zendesk_id="456")
         Profile.all_profiles.filter(user=self.user).update(zendesk_id="123")
         self.user.groups.add(self.company.group)
         self.invitation.status = EnterpriseInvitation.Status.READY
@@ -372,7 +372,7 @@ class EnterpriseClaimTests(InvitationFixtures, TestCase):
 class EnterpriseClaimLockTests(InvitationFixtures, TransactionTestCase):
     def test_remote_binding_does_not_block_hierarchy_or_resource_row_locks(self):
         invitation = self.invite()
-        ZendeskOrganization.objects.filter(group_profile=self.company).update(zendesk_id="456")
+        CompanyIdentity.objects.filter(group_profile=self.company).update(zendesk_id="456")
         Profile.all_profiles.filter(user_id=invitation.user_id).update(zendesk_id="123")
         invitation.user.groups.add(self.company.group)
         invitation.status = EnterpriseInvitation.Status.READY
@@ -389,7 +389,7 @@ class EnterpriseClaimLockTests(InvitationFixtures, TransactionTestCase):
                         pk=invitation.pk
                     )
                     GroupProfile.objects.select_for_update(nowait=True).get(pk=self.company.pk)
-                    ZendeskOrganization.objects.select_for_update(nowait=True).get(
+                    CompanyIdentity.objects.select_for_update(nowait=True).get(
                         group_profile=self.company
                     )
                     User.all_users.select_for_update(nowait=True).get(pk=invitation.user_id)

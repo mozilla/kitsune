@@ -328,9 +328,11 @@ class AAQContextTests(TestCase):
                 if redirect:
                     expected = {
                         "current_support_type": ProductSupportConfig.SUPPORT_TYPE_REDIRECT,
+                        "product_slug": self.product.slug,
                         "redirect_url": "/en-US/questions/new/subscription-help",
                     }
-                    self.assertEqual(get_aaq_url(expected), expected["redirect_url"])
+                    own_form = f"/en-US/questions/new/{self.product.slug}/form"
+                    self.assertEqual(get_aaq_url(expected), own_form)
                 else:
                     expected = {"current_support_type": ProductSupportConfig.SUPPORT_TYPE_HIDE}
                 self.assertEqual(get_aaq_context(request, self.product), expected)

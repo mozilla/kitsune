@@ -6,7 +6,7 @@ from django.views.static import serve as servestatic
 from graphene_django.views import GraphQLView
 from waffle.views import wafflejs
 
-from kitsune.customercare.views import ZendeskWebhookView, chat_jwt
+from kitsune.customercare.views import ContractProvisioningView, ZendeskWebhookView, chat_jwt
 from kitsune.gallery.views import private_media
 from kitsune.sumo import views as sumo_views
 from kitsune.sumo.i18n import i18n_patterns
@@ -83,6 +83,11 @@ urlpatterns += [
         r"^customercare/zendesk/updates/?$",
         csrf_exempt(ZendeskWebhookView.as_view()),
         name="customercare.zendesk_webhook",
+    ),
+    path(
+        "support/provision-contract",
+        csrf_exempt(ContractProvisioningView.as_view()),
+        name="customercare.provision_contract",
     ),
     re_path(
         r"^support-chat/jwt/(?P<product_slug>[^/]+)$",

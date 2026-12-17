@@ -1,8 +1,37 @@
 import markupsafe
 
-from kitsune.sumo.sanitize import linkify
+from kitsune.sumo.sanitize import clean, linkify
 from kitsune.sumo.templatetags.jinja_helpers import sanitize_external_html
 from kitsune.sumo.tests import TestCase
+
+
+class CleanClassesTests(TestCase):
+    def test_class_names_are_filtered(self):
+        cases = [
+            # (what it checks, allowed classes, input, expected output)
+            ("allowed name stays", {"a"}, '<span class="a">x</span>', '<span class="a">x</span>'),
+            ("other name goes", {"a"}, '<span class="a b">x</span>', '<span class="a">x</span>'),
+            (
+                "empty class is removed",
+                {"a"},
+                '<span class="b" title="t">x</span>',
+                '<span title="t">x</span>',
+            ),
+            ("case must match", {"a"}, '<span class="A">x</span>', "<span>x</span>"),
+            ("empty list drops all", set(), '<span class="a">x</span>', "<span>x</span>"),
+            (
+                "None filters nothing",
+                None,
+                '<span class="a b">x</span>',
+                '<span class="a b">x</span>',
+            ),
+        ]
+        for name, classes, html, expected in cases:
+            with self.subTest(name):
+                result = clean(
+                    html, tags=["span"], attributes={"span": ["class", "title"]}, classes=classes
+                )
+                self.assertEqual(expected, result)
 
 
 class LinkifyTests(TestCase):
@@ -96,8 +125,7 @@ class SanitizeExternalHtmlFilterTests(TestCase):
 
     def test_table_structure_is_preserved(self):
         result = sanitize_external_html(
-            "<table><thead><tr><th>A</th></tr></thead>"
-            "<tbody><tr><td>1</td></tr></tbody></table>"
+            "<table><thead><tr><th>A</th></tr></thead><tbody><tr><td>1</td></tr></tbody></table>"
         )
         for fragment in ("<table>", "<thead>", "<tr>", "<th>A</th>", "<tbody>", "<td>1</td>"):
             self.assertIn(fragment, result)

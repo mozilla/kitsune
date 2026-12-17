@@ -15,6 +15,7 @@ from django.utils import timezone
 from pyquery import PyQuery as pq
 from waffle.testutils import override_switch
 
+from kitsune.gallery.tests import TemporaryMediaRoots
 from kitsune.karma.models import Title
 from kitsune.products.models import ProductSupportConfig
 from kitsune.products.tests import ProductFactory, ProductSupportConfigFactory, TopicFactory
@@ -39,7 +40,7 @@ from kitsune.upload.models import ImageAttachment
 from kitsune.users.tests import ContributorFactory, UserFactory, add_permission
 
 
-class AnswersTemplateTestCase(TestCase):
+class AnswersTemplateTestCase(TemporaryMediaRoots, TestCase):
     """Test the Answers template."""
 
     def setUp(self):

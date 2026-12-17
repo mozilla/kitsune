@@ -133,6 +133,11 @@ class SupportRoute:
             return ProductSupport(config=config)
 
         if not config.admits(self.request.user):
+            if not self.request.user.is_authenticated:
+                # A subscription can only be checked after sign-in.
+                return ProductSupport(
+                    config=config, support_type=ProductSupportConfig.SUPPORT_TYPE_REQUIRE_LOGIN
+                )
             if config.unsubscribed_redirect_product_id:
                 return ProductSupport(
                     config=config,
@@ -226,6 +231,20 @@ class SupportRoute:
                 or self.product_support.can_switch
             )
         return False
+
+
+def get_subscriber_support_products(user):
+    """Return the subscribers-only products whose support team the user can contact."""
+    if not user.is_authenticated:
+        return []
+    return list(
+        user.profile.products.filter(
+            is_archived=False,
+            support_configs__is_active=True,
+            support_configs__subscription_only=True,
+            support_configs__zendesk_config__isnull=False,
+        )
+    )
 
 
 def route_support(request, product) -> SupportRoute:
