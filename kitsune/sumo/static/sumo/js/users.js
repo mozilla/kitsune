@@ -3,6 +3,7 @@
  * Make public emails clickable.
  */
 import Modal from "protocol/js/modal";
+import Marky from "sumo/js/markup";
 
 function makeEmailsClickable() {
   document.querySelectorAll('[data-public-email]').forEach(function (el) {
@@ -50,6 +51,7 @@ function handleAccountDeletion() {
 }
 
 function init() {
+  Marky.createSimpleToolbar('.editor-tools', '#id_bio');
   makeEmailsClickable();
   confirmUserDeactivation();
   handleAccountDeletion();
