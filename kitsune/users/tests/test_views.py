@@ -241,6 +241,11 @@ class ProfileNotificationTests(TestCase):
         self.assertEqual(1, len(doc("#fxa-notification-updated")))
         self.assertEqual(0, len(doc("#fxa-notification-created")))
 
+    def test_bio_has_editor_tools(self):
+        response = edit_profile(self._get_request())
+        doc = pq(response.content)
+        self.assertEqual(1, len(doc("#id_bio").parent().find(".editor-tools")))
+
     def test_non_fxa_notification_created(self):
         request = self._get_request()
         text = "This is a helpful piece of information"

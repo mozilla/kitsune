@@ -70,7 +70,7 @@
 
     {{ field(user_form.username) }}
     {{ field(profile_form.name) }}
-    {{ field(profile_form.bio) }}
+    {{ field(profile_form.bio, editor_tools=true) }}
     {% if profile_form.public_email %}
       {{ checkbox(profile_form.public_email) }}
     {% endif %}
