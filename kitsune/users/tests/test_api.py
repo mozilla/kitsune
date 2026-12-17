@@ -19,6 +19,7 @@ from kitsune.sumo.templatetags.jinja_helpers import urlparams
 from kitsune.sumo.tests import TestCase
 from kitsune.sumo.urlresolvers import reverse
 from kitsune.users import api
+from kitsune.users.models import Profile
 from kitsune.users.tests import GroupFactory, ProfileFactory, UserFactory
 
 
@@ -247,9 +248,7 @@ class TestUserCreation(TestCase):
         user = User.objects.get(username="mccartney")
 
         self.assertEqual({g.name for g in user.groups.all()}, {"Staff", "Beatles"})  # noqa: group-leak
-        self.assertEqual(
-            {p.codename for p in user.user_permissions.all()}, {"perm1", "perm2"}
-        )
+        self.assertEqual({p.codename for p in user.user_permissions.all()}, {"perm1", "perm2"})
 
         self.client.logout()
 
@@ -341,6 +340,106 @@ class TestUserCreation(TestCase):
         )
         self.assertEqual(response.status_code, 409)
 
+    @override_settings(DEV=True, ENABLE_TESTING_ENDPOINTS=True)
+    def test_create_test_user_invalid_permissions_or_groups(self):
+        """
+        Invalid permissions or groups return 400 and leave no user or profile.
+        """
+        with self.subTest("invalid permission"):
+            response = self.client.post(
+                self.url,
+                content_type="application/json",
+                data={"username": "mccartney", "permissions": ["nonexistent_perm"]},
+            )
+            self.assertEqual(response.status_code, 400)
+            self.assertFalse(User.objects.filter(username="mccartney").exists())
+            self.assertFalse(Profile.objects.filter(user__username="mccartney").exists())
+
+        with self.subTest("invalid group"):
+            response = self.client.post(
+                self.url,
+                content_type="application/json",
+                data={"username": "mccartney", "groups": ["NonexistentGroup"]},
+            )
+            self.assertEqual(response.status_code, 400)
+            self.assertFalse(User.objects.filter(username="mccartney").exists())
+            self.assertFalse(Profile.objects.filter(user__username="mccartney").exists())
+
+    @override_settings(DEV=True, ENABLE_TESTING_ENDPOINTS=True)
+    def test_create_test_user_409_precedence_over_invalid_assignments(self):
+        """
+        Existing username still returns 409 even when permissions or groups are invalid.
+        """
+        UserFactory(username="mccartney")
+        response = self.client.post(
+            self.url,
+            content_type="application/json",
+            data={
+                "username": "mccartney",
+                "permissions": ["nonexistent_perm"],
+                "groups": ["NonexistentGroup"],
+            },
+        )
+        self.assertEqual(response.status_code, 409)
+
+    @override_settings(DEV=True, ENABLE_TESTING_ENDPOINTS=True)
+    def test_create_test_user_rolls_back_on_profile_failure(self):
+        """
+        If profile creation fails after assignments, user and m2m rows are rolled back.
+        """
+        with mock.patch(
+            "kitsune.users.api.Profile.objects.create", side_effect=RuntimeError("boom")
+        ):
+            with self.assertRaises(RuntimeError):
+                self.client.post(
+                    self.url,
+                    content_type="application/json",
+                    data={
+                        "username": "mccartney",
+                        "groups": ["Staff", "Beatles"],
+                        "permissions": ["perm1", "perm2"],
+                    },
+                )
+
+        self.assertFalse(User.objects.filter(username="mccartney").exists())
+        self.assertFalse(Profile.objects.filter(user__username="mccartney").exists())
+        self.assertFalse(User.groups.through.objects.filter(user__username="mccartney").exists())
+        self.assertFalse(
+            User.user_permissions.through.objects.filter(user__username="mccartney").exists()
+        )
+
+    @override_settings(DEV=True, ENABLE_TESTING_ENDPOINTS=True, ES_LIVE_INDEXING=True)
+    def test_create_test_user_defers_profile_indexing_until_commit(self):
+        """
+        Profile indexing is queued on_commit and skipped if the transaction rolls back.
+        """
+        with mock.patch("kitsune.search.signals.users.index_object.delay") as mock_index:
+            with self.captureOnCommitCallbacks(execute=True):
+                response = self.client.post(
+                    self.url,
+                    content_type="application/json",
+                    data={"username": "mccartney", "groups": ["Beatles"]},
+                )
+                self.assertEqual(response.status_code, 200)
+                mock_index.assert_not_called()
+
+            self.assertTrue(mock_index.called)
+
+        with mock.patch("kitsune.search.signals.users.index_object.delay") as mock_index:
+            with self.captureOnCommitCallbacks(execute=True):
+                with mock.patch(
+                    "kitsune.users.api.Profile.objects.create", side_effect=RuntimeError("boom")
+                ):
+                    with self.assertRaises(RuntimeError):
+                        self.client.post(
+                            self.url,
+                            content_type="application/json",
+                            data={"username": "lennon", "groups": ["Beatles"]},
+                        )
+
+            mock_index.assert_not_called()
+
+
 class TestUserDeletion(TestCase):
     """Test the trigger-delete API."""
 
@@ -360,9 +459,7 @@ class TestUserDeletion(TestCase):
     def test_delete_test_user(self):
         """Test correct user is deleted."""
         response = self.client.post(
-            self.url,
-            content_type="application/json",
-            data={"username": self.james.username}
+            self.url, content_type="application/json", data={"username": self.james.username}
         )
         self.assertEqual(response.status_code, 200)
         result = response.json()
@@ -375,9 +472,7 @@ class TestUserDeletion(TestCase):
         """Test when trying to delete a user that does not exist."""
         jmg = "jamesmcgill"
         response = self.client.post(
-            self.url,
-            content_type="application/json",
-            data={"username": jmg}
+            self.url, content_type="application/json", data={"username": jmg}
         )
         result = response.json()
         self.assertEqual(response.status_code, 404)
@@ -392,9 +487,7 @@ class TestUserDeletion(TestCase):
             override_settings(DEV=True, ENABLE_TESTING_ENDPOINTS=False),
         ):
             response = self.client.post(
-                self.url,
-                content_type="application/json",
-                data={"username": self.james2.username}
+                self.url, content_type="application/json", data={"username": self.james2.username}
             )
             self.assertEqual(response.status_code, 404)
 
@@ -404,9 +497,7 @@ class TestUserDeletion(TestCase):
         ):
             self.client.logout()
             response = self.client.post(
-                self.url,
-                content_type="application/json",
-                data={"username": self.james2.username}
+                self.url, content_type="application/json", data={"username": self.james2.username}
             )
             self.assertEqual(response.status_code, 404)
 
@@ -418,8 +509,6 @@ class TestUserDeletion(TestCase):
             michael = UserFactory(username="michael", groups=[self.beatles])
             self.client.login(username=michael.username, password="testpass")
             response = self.client.post(
-                self.url,
-                content_type="application/json",
-                data={"username": self.james2.username}
+                self.url, content_type="application/json", data={"username": self.james2.username}
             )
             self.assertEqual(response.status_code, 404)
