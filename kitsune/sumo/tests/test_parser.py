@@ -359,6 +359,12 @@ class TestWikiInternalLinks(TestCase):
             ("[[#section 3]]", "#section_3", "#section 3", False),
             ("[[Installing Firefox|this name]]", page, "this name", False),
             ("[[Installing Firefox|with|pipe]]", page, "with|pipe", False),
+            ("[[Installing Firefox|text:text]]", page, "text:text", False),
+            ("[[Installing Firefox | text:text]]", page, "text:text", False),
+            ("[[Installing Firefox|:text]]", page, ":text", False),
+            ("[[Installing Firefox|text:]]", page, "text:", False),
+            ("[[Installing Firefox|Note: this one]]", page, "Note: this one", False),
+            ("[[A new page#section 3|time 10:30]]", f"{missing}#section_3", "time 10:30", True),
             ("[[#section 3|this name]]", "#section_3", "this name", False),
             (
                 "[[Installing Firefox#section 3|this name]]",

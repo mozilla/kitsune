@@ -234,6 +234,12 @@ def build_hook_params(string, locale, allowed_params=None, allowed_param_values=
     return (title, params)
 
 
+# py-wikimarkup's own pattern lets the namespace in [[namespace:body]] run up to the first
+# colon, so a colon in the link text of [[Title|text:text]] made "Title|text" the namespace and
+# the link was left as plain text. A namespace never contains a "|".
+INTERNAL_LINK_PATTERN = re.compile(r"\[\[(?:(:?[^:\]|]*?):\s*)?(.*?)\]\]")
+
+
 class WikiParser(Parser):
     """Wrapper for wikimarkup which adds Kitsune-specific callbacks
     and setup.
@@ -377,6 +383,28 @@ class WikiParser(Parser):
             html = html.replace(UI_COMPONENT_PLACEHOLDER % name, generate_ui_component_embed(name))
 
         return html
+
+    def replaceInternalLinks(self, text):
+        """Same as py-wikimarkup's, but split with INTERNAL_LINK_PATTERN."""
+        # [[x]] -> (None, 'x'), [[type:x]] -> ('type', 'x'), [[:type:x]] -> (':type', 'x')
+        bits = INTERNAL_LINK_PATTERN.split(text)
+        output = []
+        for index, bit in enumerate(bits):
+            if index % 3 == 0:
+                output.append(bit)
+            elif index % 3 == 1:
+                space, name = bit, bits[index + 1]
+                if space in self.internalLinkHooks:
+                    output.append(self.internalLinkHooks[space](self, space, name))
+                elif space and space.startswith(":") and ":" in self.internalLinkHooks:
+                    output.append(self.internalLinkHooks[":"](self, space, name))
+                elif "*" in self.internalLinkHooks:
+                    output.append(self.internalLinkHooks["*"](self, space, name))
+                elif space:
+                    output.append(f"[[{space}:{name}]]")
+                else:
+                    output.append(f"[[{name}]]")
+        return "".join(output)
 
     def _hook_internal_link(self, parser, space, name):
         """Parses text and returns internal link."""
