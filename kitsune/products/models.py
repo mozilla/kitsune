@@ -542,6 +542,7 @@ class ProductSupportConfig(ModelBase):
 
     SUPPORT_TYPE_FORUM = "forum"
     SUPPORT_TYPE_ZENDESK = "zendesk"
+    SUPPORT_TYPE_REQUIRE_LOGIN = "require_login"
     SUPPORT_TYPE_REDIRECT = "redirect_unsubscribed"
     SUPPORT_TYPE_HIDE = "hide_unsubscribed"
     SUPPORT_TYPE_CHOICES = [
@@ -734,6 +735,11 @@ class SupportContract(ModelBase):
     starts_on = models.DateField()
     ends_on = models.DateField()
     languages = models.JSONField(default=list, blank=True)
+    salesforce_contract_number = models.CharField(
+        max_length=80, unique=True, null=True, blank=True
+    )
+    ironclad_contract_id = models.CharField(max_length=255, blank=True, default="")
+    salesforce_modified_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         verbose_name = _lazy("Support contract")
@@ -768,6 +774,27 @@ class SupportCoverageQuerySet(models.QuerySet):
             .select_related("product")
             .order_by()
         )
+
+    def overlapping(self, contract, product_ids):
+        """Coverages of these products on the company's other active or suspended contracts
+        whose period overlaps the contract's; none unless the contract itself blocks."""
+        blocking = (SupportContract.Status.ACTIVE, SupportContract.Status.SUSPENDED)
+        if (
+            contract.status not in blocking
+            or not contract.company_id
+            or not contract.starts_on
+            or not contract.ends_on
+            or contract.starts_on > contract.ends_on
+            or not product_ids
+        ):
+            return self.none()
+        return self.filter(
+            product_id__in=product_ids,
+            contract__company_id=contract.company_id,
+            contract__status__in=blocking,
+            contract__starts_on__lte=contract.ends_on,
+            contract__ends_on__gte=contract.starts_on,
+        ).exclude(contract_id=contract.pk)
 
 
 class SupportCoverage(ModelBase):

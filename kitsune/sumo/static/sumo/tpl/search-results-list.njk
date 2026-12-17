@@ -168,7 +168,12 @@
       </h3>
 
       <p class="card--desc">
-        {% if is_ticketed %}
+        {% if requires_login %}
+          {# L10n: Displayed to visitors who are not signed in, when searching a product whose support is for subscribers only. %(product)s is the name of the product. #}
+          {{ _("%(product)s subscribers can contact our support team. Sign in with the account you used to subscribe.")
+              | f({product: product_titles}, true)
+              | safe }}
+        {% elif is_ticketed %}
           {{ _("We’re here for you! If you haven’t found a solution after exploring our help articles, you can get in touch with our support team.") }}
         {% else %}
           {{ _("We’re here for you. Post a question to our support forums and get answers from our community of experts.") }}
@@ -180,7 +185,9 @@
         href="{{ support_aaq_url }}"
         data-event-name="link_click"
         data-event-parameters=’{"link_name": "search-results.aaq-step-3.get-support"}’>
-        {% if is_ticketed %}
+        {% if requires_login %}
+          {{ _("Sign in") }}
+        {% elif is_ticketed %}
           {{ _("Contact Support") }}
         {% else %}
           {{ _("Ask the Community") }}

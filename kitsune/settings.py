@@ -1210,6 +1210,24 @@ ENFORCE_HOST = config("ENFORCE_HOST", default="", cast=Csv()) or None
 # Allows you to specify waffle settings in the querystring.
 WAFFLE_OVERRIDE = config("WAFFLE_OVERRIDE", default=DEBUG, cast=bool)
 
+
+def filter_exceptions(event, hint):
+    if event.get("logger") == "gunicorn.error" and event.get("exception"):
+        exc_values = event["exception"]["values"]
+        if any(exc["type"] == "GreenletExit" for exc in exc_values):
+            return None
+    # Provisioning payloads hold contact details and tax IDs: drop the body and frame locals.
+    path = "/support/provision-contract"
+    request = event.get("request") or {}
+    if event.get("transaction") == path or request.get("url", "").endswith(path):
+        request.pop("data", None)
+        for container in ("exception", "threads"):
+            for value in (event.get(container) or {}).get("values") or []:
+                for frame in (value.get("stacktrace") or {}).get("frames") or []:
+                    frame.pop("vars", None)
+    return event
+
+
 if config("SENTRY_DSN", None):
     import sentry_sdk
     from sentry_sdk.integrations.celery import CeleryIntegration
@@ -1218,13 +1236,6 @@ if config("SENTRY_DSN", None):
 
     ignore_logger("request.summary")
     ignore_logger("django.security.DisallowedHost")
-
-    def filter_exceptions(event, hint):
-        if event.get("logger") == "gunicorn.error" and event.get("exception"):
-            exc_values = event["exception"]["values"]
-            if any(exc["type"] == "GreenletExit" for exc in exc_values):
-                return None
-        return event
 
     sentry_sdk.init(
         dsn=config("SENTRY_DSN"),
@@ -1393,6 +1404,22 @@ ZENDESK_CHAT_WIDGET_KEY = config("ZENDESK_CHAT_WIDGET_KEY", default="")
 ZENDESK_CHAT_TAGS = config("ZENDESK_CHAT_TAGS", default="")
 # Prefixes the tag recording which product a live chat is about, e.g. product-firefox.
 ZENDESK_CHAT_PRODUCT_TAG_PREFIX = "product-"
+
+# Salesforce contract provisioning (docs/enterprise-support.md); PEMs may write newlines as \n.
+WORKATO_JWT_ISSUER = config("WORKATO_JWT_ISSUER", default="workato-sumo-integration")
+WORKATO_JWT_AUDIENCE = config("WORKATO_JWT_AUDIENCE", default="")
+WORKATO_JWT_PUBLIC_KEY = config(
+    "WORKATO_JWT_PUBLIC_KEY", default="", cast=lambda value: value.replace("\\n", "\n")
+)
+# The incoming key during a rotation's overlap window.
+WORKATO_JWT_PUBLIC_KEY_NEXT = config(
+    "WORKATO_JWT_PUBLIC_KEY_NEXT", default="", cast=lambda value: value.replace("\\n", "\n")
+)
+# Seconds: the longest lifetime (exp - iat) a token may have.
+WORKATO_JWT_MAX_AGE = config("WORKATO_JWT_MAX_AGE", default=300, cast=int)
+WORKATO_PROVISIONING_MAX_BODY_BYTES = config(
+    "WORKATO_PROVISIONING_MAX_BODY_BYTES", default=1024 * 1024, cast=int
+)
 
 # Products that allow un-authenticated users to submit support requests
 LOGIN_EXCEPTIONS = frozenset(["mozilla-account"])

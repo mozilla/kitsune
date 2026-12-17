@@ -2,6 +2,7 @@ import uuid
 from dataclasses import dataclass
 
 from django.contrib.auth.models import User
+from django.core.validators import RegexValidator
 from django.db import models
 from django.db.models import Q
 from django.db.models.functions import Substr
@@ -67,7 +68,7 @@ def accepted_context_for(product, zendesk_config, coverage=None, *, topics=None)
     }
     if coverage:
         company = coverage.contract.company
-        organization, _ = ZendeskOrganization.objects.get_or_create(group_profile=company)
+        organization, _ = CompanyIdentity.objects.get_or_create(group_profile=company)
         context.update(
             product_value=coverage.zendesk_product_value,
             skip_spam=True,
@@ -78,23 +79,42 @@ def accepted_context_for(product, zendesk_config, coverage=None, *, topics=None)
     return context
 
 
-class ZendeskOrganizationQuerySet(models.QuerySet):
+class CompanyIdentityQuerySet(models.QuerySet):
     def linked_ids(self):
         return self.exclude(Q(zendesk_id__isnull=True) | Q(zendesk_id="")).values_list(
             "zendesk_id", flat=True
         )
 
 
-class ZendeskOrganization(ModelBase):
+SALESFORCE_ID_PATTERN = r"\A[A-Za-z0-9]{18}\Z"
+
+
+class CompanyIdentity(ModelBase):
     """Company-wide identity shared by its product support configurations."""
 
     group_profile = models.OneToOneField(
-        GroupProfile, on_delete=models.CASCADE, related_name="zendesk_organization"
+        GroupProfile, on_delete=models.CASCADE, related_name="identity"
     )
     external_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     zendesk_id = models.CharField(max_length=255, unique=True, null=True, blank=True)
+    salesforce_account_id = models.CharField(
+        max_length=18,
+        unique=True,
+        null=True,
+        blank=True,
+        validators=[
+            RegexValidator(
+                SALESFORCE_ID_PATTERN, _lazy("Enter an 18-character Salesforce Account ID.")
+            )
+        ],
+    )
 
-    objects = ZendeskOrganizationQuerySet.as_manager()
+    objects = CompanyIdentityQuerySet.as_manager()
+
+    class Meta:
+        # Renaming the table would fail the old code still running during a deploy.
+        db_table = "customercare_zendeskorganization"
+        verbose_name_plural = _lazy("Company identities")
 
 
 @dataclass(frozen=True)

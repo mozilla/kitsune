@@ -19,7 +19,7 @@ from kitsune.customercare.checks import (
     check_zendesk_chat_switch,
     check_zendesk_oauth_configuration,
 )
-from kitsune.customercare.models import SupportTicket, ZendeskOrganization, accepted_context_for
+from kitsune.customercare.models import CompanyIdentity, SupportTicket, accepted_context_for
 from kitsune.customercare.tests import EnterpriseTicketFactory, SupportTicketFactory
 from kitsune.customercare.utils import send_support_ticket_to_zendesk
 from kitsune.customercare.zendesk import (
@@ -166,7 +166,7 @@ class ZendeskClientTests(TestCase):
         """An enterprise ticket from a provisioned member of a company linked in Zendesk."""
         coverage = SupportCoverageFactory()
         company = coverage.contract.company
-        ZendeskOrganization.objects.create(group_profile=company, zendesk_id="321")
+        CompanyIdentity.objects.create(group_profile=company, zendesk_id="321")
         user = UserFactory(profile__zendesk_id="456", groups=[company.group])
         return EnterpriseTicketFactory(user=user, coverage=coverage, **fields)
 
@@ -226,7 +226,7 @@ class ZendeskClientTests(TestCase):
             )
 
         def set_organization_id(zendesk_id):
-            return lambda ticket: ZendeskOrganization.objects.filter(
+            return lambda ticket: CompanyIdentity.objects.filter(
                 group_profile=ticket.org_group
             ).update(zendesk_id=zendesk_id)
 
@@ -243,7 +243,7 @@ class ZendeskClientTests(TestCase):
             ("requester deleted", lambda ticket: ticket.user.delete(), not_a_member),
             (
                 "organization deleted",
-                lambda ticket: ticket.org_group.zendesk_organization.delete(),
+                lambda ticket: ticket.org_group.identity.delete(),
                 unlinked,
             ),
             ("organization id cleared", set_organization_id(None), unlinked),
@@ -2096,11 +2096,9 @@ class ZendeskProvisioningTests(ZendeskProvisioningTransportMixin, SimpleTestCase
 class ZendeskMembershipProvisioningTests(ZendeskProvisioningTransportMixin, TestCase):
     def test_join_and_rerun_preserve_unmapped_agent_organization(self):
         company = EnterpriseCompanyFactory()
-        mapping = ZendeskOrganization.objects.create(group_profile=company, zendesk_id="456")
-        ZendeskOrganization.objects.create(
-            group_profile=EnterpriseCompanyFactory(), zendesk_id="789"
-        )
-        ZendeskOrganization.objects.create(group_profile=EnterpriseCompanyFactory())
+        mapping = CompanyIdentity.objects.create(group_profile=company, zendesk_id="456")
+        CompanyIdentity.objects.create(group_profile=EnterpriseCompanyFactory(), zendesk_id="789")
+        CompanyIdentity.objects.create(group_profile=EnterpriseCompanyFactory())
         user = UserFactory(email=self.user_args["email"], profile__zendesk_id="123")
 
         for target_exists in (False, True):

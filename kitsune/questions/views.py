@@ -41,7 +41,12 @@ from kitsune.flagit.models import FlaggedObject
 from kitsune.flagit.views import get_hierarchical_topics
 from kitsune.products import get_product_redirect_response
 from kitsune.products.models import Product, ProductSupportConfig, Topic, TopicSlugHistory
-from kitsune.products.routing import ENTERPRISE_SUPPORT, SupportAction, route_support
+from kitsune.products.routing import (
+    ENTERPRISE_SUPPORT,
+    SupportAction,
+    get_subscriber_support_products,
+    route_support,
+)
 from kitsune.products.utils import get_professional_support_products
 from kitsune.questions import config
 from kitsune.questions.events import QuestionReplyEvent, QuestionSolvedEvent
@@ -944,11 +949,34 @@ def aaq(request, product_slug=None, step=1, is_loginless=False):
             return HttpResponseRedirect(reverse("products.product", args=[product.slug]))
 
         # Handle subscription-gated products
+        if support_type == ProductSupportConfig.SUPPORT_TYPE_REQUIRE_LOGIN:
+            return redirect_to_login(next=request.path, login_url=reverse("users.login"))
+
         if support_type == ProductSupportConfig.SUPPORT_TYPE_REDIRECT:
+            redirect_product = route.product_support.config.unsubscribed_redirect_product
+            messages.add_message(
+                request,
+                messages.WARNING,
+                _(
+                    "We couldn't find a {product} subscription on this account, so we've "
+                    "redirected you to the {redirect_product} community forum instead. If "
+                    "you subscribed with a different account, sign in with that one to "
+                    "contact our support team."
+                ).format(product=product.title, redirect_product=redirect_product.title),
+            )
             return HttpResponseRedirect(aaq_context["redirect_url"])
 
         if support_type == ProductSupportConfig.SUPPORT_TYPE_HIDE:
-            raise Http404
+            messages.add_message(
+                request,
+                messages.WARNING,
+                _(
+                    "We couldn't find a {product} subscription on this account. If you "
+                    "subscribed with a different account, sign in with that one to contact "
+                    "our support team."
+                ).format(product=product.title),
+            )
+            return HttpResponseRedirect(reverse("products.product", args=[product.slug]))
 
         has_public_forum = aaq_context.get("has_public_forum", False)
 
@@ -1037,6 +1065,12 @@ def aaq(request, product_slug=None, step=1, is_loginless=False):
             data=request.POST or None,
         )
         context["form"] = form
+        # A subscriber may be asking here about a product that has its own support team.
+        context["subscriber_support_products"] = [
+            subscribed
+            for subscribed in get_subscriber_support_products(request.user)
+            if subscribed != product
+        ]
 
         if form.is_valid() and not is_ratelimited(request, "aaq-day", "5/d"):
             question = form.save(

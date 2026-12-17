@@ -12,7 +12,7 @@ from django.db.models.deletion import ProtectedError
 from django.test import Client, TransactionTestCase, override_settings
 from django.urls import path
 
-from kitsune.customercare.models import ZendeskOrganization
+from kitsune.customercare.models import CompanyIdentity
 from kitsune.customercare.zendesk import ZendeskClient
 from kitsune.groups import membership
 from kitsune.groups.models import GroupProfile
@@ -133,7 +133,7 @@ class SupportContractAdminTests(ContractAdminFixtures, TestCase):
         with patch.object(ZendeskClient, "__init__", side_effect=AssertionError):
             response = self.client.post(self.add_url, self.contract_data(coverages=rows))
         self.assertEqual(response.status_code, 302)
-        self.assertIsNone(ZendeskOrganization.objects.get(group_profile=self.company).zendesk_id)
+        self.assertIsNone(CompanyIdentity.objects.get(group_profile=self.company).zendesk_id)
         contract = self.company.support_contracts.get()
         self.assertCountEqual(
             contract.coverages.values_list(
@@ -289,6 +289,17 @@ class SupportContractAdminTests(ContractAdminFixtures, TestCase):
         )
         self.assert_overlap_rejected(response, contract)
         self.assertEqual(contract.status, Status.CANCELLED)
+
+    def test_contracts_without_a_salesforce_number_store_null(self):
+        for company in (self.company, EnterpriseCompanyFactory()):
+            data = self.contract_data(
+                company=company.pk, salesforce_contract_number="", ironclad_contract_id=""
+            )
+            self.assertEqual(self.client.post(self.add_url, data).status_code, 302)
+        self.assertEqual(
+            list(SupportContract.objects.values_list("salesforce_contract_number", flat=True)),
+            [None, None],
+        )
 
     def test_admin_never_deletes_contracts_or_coverages(self):
         coverage = self.covered(contract__status=Status.CANCELLED)

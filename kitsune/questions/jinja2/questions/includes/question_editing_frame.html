@@ -90,6 +90,19 @@ behaviors like editing them can be provided by overriding blocks.
                 {% endif %}
               {% endif %}
 
+              {% if subscriber_support_products %}
+                <div class="info card shade-bg highlight mb">
+                  {% for subscribed_product in subscriber_support_products %}
+                    <p{% if loop.last %} class="mb-0"{% endif %}>
+                      {# L10n: Displayed on a forum question form to a user who subscribes to a product that has its own support team. {{ product }} is the name of that product. #}
+                      {% trans product=pgettext('DB: products.Product.title', subscribed_product.title)|forceescape, url=url('questions.aaq_step3', product_slug=subscribed_product.slug) %}
+                        <strong>Is your question about {{ product }}?</strong> As a subscriber, you can <a href="{{ url }}">contact our support team</a>.
+                      {% endtrans %}
+                    </p>
+                  {% endfor %}
+                </div>
+              {% endif %}
+
               <div class="info card shade-bg highlight mb">
               {% if is_loginless and not user.is_authenticated %}
                 {# L10n: An introduction, displayed when filing a new question form regarding sign-in troubles. To access it, try asking a question about any product while being not signed in and then click "I can't sign in to my Mozilla account". #}

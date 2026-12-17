@@ -20,7 +20,7 @@ _HIERARCHY_LOCK_KEY = int.from_bytes(
 def company_organization_ids(group_ids, *, using="default"):
     profiles = apps.get_model("groups", "GroupProfile").objects.db_manager(using)
     return (
-        apps.get_model("customercare", "ZendeskOrganization")
+        apps.get_model("customercare", "CompanyIdentity")
         .objects.using(using)
         .filter(group_profile__in=profiles.containing_groups(group_ids))
         .linked_ids()
@@ -251,7 +251,7 @@ def guard_enterprise_group_move(node, target, *, using="default"):
             )
             before = _profile_companies(profile_ids, using)
             organization_ids = tuple(
-                apps.get_model("customercare", "ZendeskOrganization")
+                apps.get_model("customercare", "CompanyIdentity")
                 .objects.using(using)
                 .filter(group_profile_id__in={company_id for _, company_id in before.values()})
                 .linked_ids()

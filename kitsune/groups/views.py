@@ -17,7 +17,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from kitsune.access.decorators import login_required
-from kitsune.customercare.models import SupportTicket, ZendeskOrganization
+from kitsune.customercare.models import CompanyIdentity, SupportTicket
 from kitsune.groups.forms import (
     AddUserForm,
     EnterpriseCompanyForm,
@@ -281,7 +281,7 @@ def manage_company(request, group_slug):
     linked_id = None
     if company is not None:
         linked_id = (
-            ZendeskOrganization.objects.filter(group_profile=company)
+            CompanyIdentity.objects.filter(group_profile=company)
             .values_list("zendesk_id", flat=True)
             .first()
         )

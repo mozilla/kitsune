@@ -681,6 +681,7 @@ class ProfessionalSupportPresentationTests(TestCase):
     def test_presentation_per_persona(self):
         forum = ("Still need help?", "Ask the Community", self.step3(self.enterprise))
         product_ticket = ("Still need help?", "Contact Support", self.step3(self.vpn))
+        sign_in = ("Still need help?", "Sign in", self.step3(self.vpn))
         sales = ("Need dedicated support?", "Talk to an Expert", self.sales_url)
         uncovered = {
             self.enterprise: (True, [forum]),
@@ -712,7 +713,12 @@ class ProfessionalSupportPresentationTests(TestCase):
 
         company_banner = [self.banner(self.company)]
         for persona, user, pages, banner in (
-            ("anonymous", None, {**uncovered, self.enterprise: (True, [sales])}, []),
+            (
+                "anonymous",
+                None,
+                {**uncovered, self.enterprise: (True, [sales]), self.vpn: (False, [sign_in])},
+                [],
+            ),
             ("non-member", self.user(), uncovered, []),
             ("company member", self.user(self.company), covered, company_banner),
             ("individual subscriber", self.user(subscribed=True), subscriber, []),
