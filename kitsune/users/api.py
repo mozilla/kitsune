@@ -326,6 +326,9 @@ def create_test_user(request):
     if not (username := data.get("username")):
         return JsonResponse({"message": 'Invalid JSON payload (missing "username").'}, status=400)
 
+    if User.objects.filter(username=username).exists():
+        return JsonResponse({"message": f'Username "{username}" already exists.'}, status=409)
+
     permissions = []
     if codenames := data.get("permissions"):
         if not isinstance(codenames, list):
