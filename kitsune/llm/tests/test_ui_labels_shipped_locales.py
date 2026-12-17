@@ -15,7 +15,7 @@ class LocaleTests(SimpleTestCase):
             ("iw", ("he",)),
             ("nb-NO", ("no",)),
             ("es-rES", ("es",)),
-            ("es-MX", ("es-MX",)),
+            ("es-MX", ()),
             ("ta", ("ta", "ta-LK")),
             ("pt", ()),
             ("en-US", ()),

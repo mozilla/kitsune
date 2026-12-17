@@ -23,7 +23,8 @@ class LabelTests(SimpleTestCase):
             [("menu", "View"), ("button", "OK"), ("pref", "Begins with")],
         )
         self.assertEqual(
-            [content[use.start : use.end] for use in uses], ["View", "OK", "Begins with"]
+            [content[use.start : use.start + len(use.text)] for use in uses],
+            ["View", "OK", "Begins with"],
         )
 
     def test_says_what_is_not_a_label(self):

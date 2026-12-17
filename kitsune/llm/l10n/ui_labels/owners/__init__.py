@@ -12,16 +12,10 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class Owner:
-    """
-    An app or website with its own translated UI strings.
-
-    `products` are the SUMO products whose articles are usually about it. The LLM
-    is shown an owner's spots only for an article with one of these products.
-    """
+    """An app or website with its own translated UI strings."""
 
     name: str
     description: str
-    products: tuple[str, ...]
 
 
 UNKNOWN = "unknown"
@@ -36,13 +30,15 @@ class LabelOwner:
     `owner` is an owner's name, "unknown", or "config" for the name or value of a
     preference. `spot` is the one of the owner's translations of the text that the
     label means. It is empty when the LLM said none fits, and None when it was
-    shown no spots for the owner.
+    shown no spots for the owner. `where` is the screen the label is on and what
+    in the article says so, in the LLM's words.
     """
 
     text: str
     owner: str
     unknown_reason: str = ""
     spot: str | None = None
+    where: str = ""
 
 
 # Why a label has no owner we know. A label's screen can belong to something else.
@@ -64,49 +60,36 @@ OWNERS = {
             "Firefox desktop on Windows, macOS or Linux: menus, the toolbar, Settings, about: "
             "pages, the PDF viewer and the installer. Includes Firefox ESR and Firefox as "
             "companies deploy it.",
-            ("firefox", "firefox-enterprise", "privacy-and-security"),
         ),
         Owner(
             "firefox-enterprise",
             "The Firefox Enterprise browser, Mozilla's separate enterprise build of Firefox. "
             "Not Firefox ESR, and not regular Firefox used at a company.",
-            ("firefox-enterprise",),
         ),
-        Owner(
-            "firefox-android",
-            "Firefox for Android, including Beta and ESR.",
-            ("mobile", "firefox-preview", "firefox-android-esr"),
-        ),
-        Owner("firefox-ios", "Firefox for iPhone and iPad.", ("ios",)),
-        Owner("focus-android", "Focus and Klar for Android.", ("focus-firefox", "klar")),
-        Owner("focus-ios", "Focus and Klar for iPhone and iPad.", ("focus-firefox", "klar")),
-        Owner(
-            "thunderbird",
-            "Thunderbird desktop, including its calendar and address book.",
-            ("thunderbird",),
-        ),
-        Owner("thunderbird-android", "Thunderbird for Android.", ("thunderbird-android",)),
-        Owner("mozilla-vpn", "The Mozilla VPN app on every platform.", ("mozilla-vpn",)),
+        Owner("firefox-android", "Firefox for Android, including Beta and ESR."),
+        Owner("firefox-ios", "Firefox for iPhone and iPad."),
+        Owner("focus-android", "Focus and Klar for Android."),
+        Owner("focus-ios", "Focus and Klar for iPhone and iPad."),
+        Owner("thunderbird", "Thunderbird desktop, including its calendar and address book."),
+        Owner("thunderbird-android", "Thunderbird for Android."),
+        Owner("mozilla-vpn", "The Mozilla VPN app on every platform."),
         Owner(
             "mozilla-account",
             "Mozilla account web pages: sign-in, sign-up, account settings and connected devices.",
-            ("mozilla-account",),
         ),
-        Owner("relay", "The Relay website and add-on.", ("relay",)),
-        Owner("monitor", "The Monitor website.", ("monitor",)),
-        Owner("mdn-plus", "The MDN website.", ("mdn-plus",)),
+        Owner("relay", "The Relay website and add-on."),
+        Owner("monitor", "The Monitor website."),
+        Owner("mdn-plus", "The MDN website."),
         Owner(
             "amo",
             "addons.mozilla.org, the website for Firefox add-ons and themes. Not the Add-ons "
             "Manager inside Firefox (about:addons), which is firefox, and not Thunderbird's "
             "add-ons site.",
-            ("firefox",),
         ),
         Owner(
             "sumo",
             "support.mozilla.org itself: its forums, Ask a Question, and the tools for editing "
             "and translating articles.",
-            ("contributor",),
         ),
     )
 }

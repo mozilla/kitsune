@@ -42,18 +42,15 @@ class UIStringCatalog(ModelBase):
 
     owner = models.CharField(max_length=32)
     source = models.ForeignKey(UIStringSource, on_delete=models.CASCADE, related_name="+")
-    locale = models.CharField(
-        max_length=16,
-        help_text="A SUMO locale, or the owner's own code for an extra variant like es-MX.",
-    )
+    locale = models.CharField(max_length=16, help_text="A SUMO locale.")
     strings = models.JSONField(default=dict, help_text="Map of string ID to text.")
     comments = models.JSONField(
         default=dict, help_text="Map of string ID to its source comment. English only."
     )
     strings_by_text = models.JSONField(
         default=dict,
-        help_text="Map of a text, without its case and trailing punctuation, to the strings "
-        "that have it: each with its ID and its exact text. English only.",
+        help_text="Map of a text in its loose form to the strings that have it: each with its "
+        "ID and its exact text. English only.",
     )
     terms = models.TextField(
         blank=True,

@@ -147,7 +147,7 @@ Decide your part 1 answers first. The steps that follow are for part 2.
 {%- if labels or config_prefs %} As you combine them, make sure that **every** `wiki-ui-element` in **every** part, copied or freshly translated, follows Rule #4.
 {%- endif %}
 {%- if labels %}
-6. In your response, include your part 1 answers, your final translation, and an explanation describing what you did for each step. **Begin the explanation with part 1**: for each numbered label, write a line with its number, the label, the owner and the spot you chose, and in a few words what in the article told you so.
+6. In your response, include your part 1 answers, your final translation, and an explanation describing what you did for each step. Your part 1 answers already say which screen each numbered label is on, and what in the article tells you so. Don't repeat that in the explanation.
 7. **Format** your response by providing the following, in the order listed, and nothing else:
    - Your part 1 answers, one line for each numbered label.
    - The delimiter `{{ label_owners_delimiter }}` on its own line.

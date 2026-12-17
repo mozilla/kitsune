@@ -25,14 +25,12 @@ class LabelUse(NamedTuple):
     """
     One {menu}, {button} or {pref} in an article.
 
-    `start` and `end` are where its text sits in the article, so a rewrite can
-    change the text and nothing else.
+    `start` is where its text begins in the article.
     """
 
     kind: str
     text: str
     start: int
-    end: int
 
     @property
     def markup(self) -> str:
@@ -75,7 +73,7 @@ def find_label_uses(content: str) -> list[LabelUse]:
         text = content[start:end]
         start += len(text) - len(text.lstrip())
         text = text.strip()
-        uses.append(LabelUse(match.group("kind"), text, start, start + len(text)))
+        uses.append(LabelUse(match.group("kind"), text, start))
     return uses
 
 

@@ -11,11 +11,9 @@ RAW = "https://raw.githubusercontent.com"
 CODELOAD = "https://codeload.github.com"
 
 
-def get_latest_commit(repo: str, ref: str) -> str:
-    return _get(
-        f"{API}/repos/{repo}/commits/{ref}",
-        headers={"Accept": "application/vnd.github.sha"},
-    ).text.strip()
+def get_latest_commit(repo: str, branch: str) -> str:
+    # GitHub throttles /commits/{ref} for requests without a login.
+    return _get(f"{API}/repos/{repo}/git/ref/heads/{branch}").json()["object"]["sha"]
 
 
 def get_file_text(repo: str, ref: str, path: str) -> str:

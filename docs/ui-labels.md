@@ -71,12 +71,15 @@ official label that each owner leads to in the locale:
     s2: browser/browser/preferences/containers.ftl:containers-dialog.buttonlabelaccept → `{button Terminer}`
 ```
 
-Spots are listed only for the owners that the article's products usually point to. The LLM
-reads the whole article and answers with one line for each label, before anything else:
+Spots are listed for every owner that translates the text in more than one way, whatever the
+article's products are. An article about Relay can have a step in Firefox's own install
+prompt. The LLM reads the whole article and answers with one line for each label, before
+anything else. Each line first says where the label is, then the owner, so the LLM works out
+the place before it names an owner:
 
 ```
-5>>>>firefox>>>>s1
-6>>>>unknown>>>>os
+5>>>>the Customize screen of Firefox, opened in the step above>>>>firefox>>>>s1
+6>>>>the file picker of Windows, opened by the step>>>>unknown>>>>os
 ```
 
 A label on another program's screen gets the owner "unknown", with a reason such as "os" or
@@ -99,11 +102,10 @@ When an article has no labels, the prompt is exactly what it is without this fea
 After the reply, the code works out each label's official label itself, from the owner and
 spot the LLM named. These rules settle it, in this order:
 
-1. The translated article already has one of the owner's official labels for this text, and
-   the spot isn't another one. It is kept.
-2. The owner has only one translation of the text. That one is used.
-3. The LLM chose a spot. The spot's translation is used.
-4. Otherwise it is unclear, and the label gets no official label.
+1. The owner has only one translation of the text. That one is it.
+2. The LLM chose a spot. The spot's translation is it.
+3. Otherwise it is unclear, and the label has no official label. For such a label the prompt
+   tells the LLM to keep what an earlier translation has, or to leave the label as it is.
 
 A label has no official label when its owner is unknown, when the owner has no string with
 that text, when the owner doesn't ship the locale or shows English in it, or when the owner's
@@ -111,20 +113,26 @@ strings are not synced yet.
 
 ### The check
 
-The code then reads the translation. A label that the LLM left in English, or gave the
-official label of another spot, gets the right one. Nothing else in the text is touched.
+The code then reads the translation, and finds the labels whose official label it doesn't
+have: one left in English, one with the official label of another spot, or one written in
+other words. It changes nothing in the translation. It records what it found in the
+translation's explanation.
 
-The explanation that staff can read with each machine translation says what happened. The
-LLM's part says why it chose each owner, and the code adds what was done with each label:
+That explanation is saved in the database with each machine translation, in its translation
+record, and staff can read it in the admin. After the LLM's own part, the code adds a line
+for each label: its official label and why, and where the LLM said the label is. Then comes
+what the check found:
 
 ```
-- 5 `{button Done}`: `firefox>>>>s1` — The step is in the Customize screen of Firefox.
-- 6 `{button Open}`: `unknown>>>>os` — The button is in the file picker of Windows.
-
-UI labels: 1 of 2 have an official label.
-{button Done} → Terminé (firefox, one of 2 official labels, chosen by spot browser/browser/customizeMode.ftl:customize-mode-done.label)
-{button Open} has no official label (unknown: os)
+UI labels: 2 of 3 have an official label.
+{button Done} → Terminé (firefox, one of 2 official labels, chosen by spot browser/browser/customizeMode.ftl:customize-mode-done.label) — the Customize screen of Firefox, opened in the step above
+{button Open} has no official label (unknown: os) — the file picker of Windows, opened by the step
+{menu Settings} → Paramètres (firefox, the only translation) — the Settings page of Firefox, opened by the step
+Have an official label that the translation doesn't use: {menu Settings}.
 ```
+
+Because the explanations are in the database, a query for the words "that the translation
+doesn't use" shows how often labels are missed, per locale and over time.
 
 A problem in this feature never costs an article its translation. The error goes to Sentry,
 and the article is translated as it would be with the switch off. A reply that leaves out the
@@ -167,12 +175,18 @@ clear.
 - Each locale's translation decides the owners for itself. For a label that is truly unclear,
   such as an OK button in a dialog that the article doesn't name, one locale can now and then
   answer differently from the others. In our tests that happened for about 3 labels in 100.
-- In Korean, Turkish, Tamil and Telugu, an ending attached to a label depends on how the label
-  sounds. The check leaves such a label alone and lists it for staff.
-- A label that the LLM translated in its own words is not corrected by the check. It is listed
-  for staff as an official label that the translation doesn't use.
+- The check never changes a translation. A label that the LLM left in English or translated
+  in its own words stays that way. It is recorded in the translation's explanation, as an
+  official label that the translation doesn't use.
 - A label that a translator left out of the markup in an earlier translation, for example by
-  writing it as plain text, stays as the translator wrote it.
-- The check matches a translation's labels to the English ones by their text. When an article
-  uses one text for two labels with different owners or spots, and the translation words one
-  of them another way, the check can give the other one the wrong official label.
+  writing it as plain text, stays as the translator wrote it. It is recorded in the
+  explanation too.
+- SUMO has one Spanish locale, and it gets the labels of Spain's Spanish. A label that a
+  translator took from another country's version of a product is replaced by Spain's.
+- The check looks at the texts of a translation's labels, not at where they are. A label
+  counts as having its official label when one of the translation's labels has that text,
+  wherever it is. That includes a label that a translator hid in an HTML comment, and each
+  part of a label that holds a path, like `{menu Aide > Paramètres}`. Each label of the
+  translation, or each part of a path, counts for one English label. An English path or
+  hidden label is never checked itself, so its translation can stand in for a label that
+  was missed somewhere else.

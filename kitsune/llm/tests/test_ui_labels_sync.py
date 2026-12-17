@@ -55,7 +55,7 @@ class Download:
 
 SOURCE = SOURCES["fxa-content-server-l10n"]
 FILES = {
-    "locale/templates/app.ftl": "save = Save\n",
+    "locale/en/app.ftl": "save = Save\n",
     "locale/fr/app.ftl": "save = A\n",
     "locale/pl/app.ftl": "save = B\n",
 }
@@ -74,7 +74,7 @@ class SyncTests(TestCase):
     def test_saves_english_and_shipped_locales_once_per_commit(self, latest_commit, tarball, _):
         tarball.return_value = Download(
             {
-                "locale/templates/app.ftl": "# A button\nsave = Save\nsave-as = Save…\n",
+                "locale/en/app.ftl": "# A button\nsave = Save\nsave-as = Save…\n",
                 # The soft hyphen in this word is a line-breaking hint, and isn't kept.
                 "locale/fr/app.ftl": "save = Enre\u00adgistrer\n",
                 "locale/pl/app.ftl": "save = Zapisz\n",
@@ -170,7 +170,7 @@ class SyncTests(TestCase):
             (
                 "pl",
                 "C",
-                {"locale/templates/app.ftl": "save = Save\n", "locale/fr/app.ftl": "save = C\n"},
+                {"locale/en/app.ftl": "save = Save\n", "locale/fr/app.ftl": "save = C\n"},
             ),
             (
                 "en-US",

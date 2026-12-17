@@ -10,12 +10,9 @@ from collections.abc import Iterable
 
 from django.conf import settings
 
-# SUMO has one Spanish locale and writes new labels in Spain's Spanish. The other
-# variants are kept under their own codes, to recognize a translator's official label.
-SPANISH_VARIANTS = ("es-AR", "es-CL", "es-MX")
-
 # Product codes that name the same language as a SUMO locale with another code.
-# Tamil has two SUMO locales, and products ship one.
+# SUMO has one Spanish locale, and it gets the labels of Spain's Spanish. Tamil has
+# two SUMO locales, and products ship one.
 OTHER_SPELLINGS = {
     "es-ES": ("es",),
     "fy": ("fy-NL",),
@@ -38,13 +35,11 @@ def get_catalog_locales(code: str) -> tuple[str, ...]:
     """
     Return the locales under which the strings of a product's locale code are saved.
 
-    Those are the SUMO locales the code stands for: "iw" stands for "he". A Spanish variant
-    is not a SUMO locale, and is saved under its own code. A code is never matched to
-    a sibling: Brazilian Portuguese is not Portugal's.
+    Those are the SUMO locales the code stands for: "iw" stands for "he". A code is
+    never matched to a sibling: Brazilian Portuguese is not Portugal's, and Mexican
+    Spanish is not Spain's.
     """
     code = ANDROID_REGION.sub("-", code.replace("_", "-"))
-    if code in SPANISH_VARIANTS:
-        return (code,)
     if code in OTHER_SPELLINGS:
         return OTHER_SPELLINGS[code]
     return (

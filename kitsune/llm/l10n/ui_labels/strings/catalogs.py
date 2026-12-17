@@ -27,8 +27,8 @@ def get_strings_with_text(texts: Iterable[str]) -> dict[str, dict[str, list[dict
 
     The answer is {owner: {text: strings}}, each string with its ID and its text.
     A string matches when its text is the label's, letter for letter. Only when an
-    owner has none like that do its strings that differ in case or in their last
-    punctuation mark match.
+    owner has none like that do its strings that differ in case, in "&" for "and", or
+    in their last punctuation mark match.
     """
     texts = sorted(set(texts))
     # One lookup by key for each text. Naming the key as text keeps Postgres from

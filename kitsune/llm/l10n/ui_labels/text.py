@@ -16,6 +16,8 @@ def normalize(text: str) -> str:
 
 
 def loosen(text: str) -> str:
-    """Also ignore case and a trailing ellipsis, colon or period: "Save As..." is "save as"."""
+    """Also ignore case, "&" for "and", and a trailing ellipsis, colon or period:
+    "Save As..." is "save as"."""
     text = normalize(text)
-    return (re.sub(r"[…:.\s]+$", "", text) or text).casefold()
+    text = (re.sub(r"[…:.\s]+$", "", text) or text).casefold()
+    return text.replace(" & ", " and ")

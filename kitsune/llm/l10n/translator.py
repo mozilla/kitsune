@@ -47,8 +47,8 @@ def get_labels(doc: Document, target_locale: str) -> TranslationLabels | None:
 
 def check_labels(labels: TranslationLabels, content: dict[str, Any]) -> None:
     """
-    Give the labels of a translated content their official labels, and add what was
-    done to the explanation that staff can read.
+    Check the labels of a translated content against their official labels, and add
+    what was found to the explanation that is saved with the translation.
     """
     if not (labels.uses or labels.config_prefs):
         return

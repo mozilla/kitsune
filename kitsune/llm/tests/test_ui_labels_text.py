@@ -23,6 +23,8 @@ class TextTests(SimpleTestCase):
             ("Done.", "done"),
             ("about:config", "about:config"),
             ("…", "…"),
+            ("Privacy &amp; Security", "privacy and security"),
+            ("Q&A", "q&a"),
         ):
             with self.subTest(text):
                 self.assertEqual(loosen(text), expected)

@@ -198,7 +198,7 @@ SOURCES = {
         Source(
             "fxa-content-server-l10n",
             "mozilla/fxa-content-server-l10n",
-            (OwnerFiles("mozilla-account", rf"locale/{LOCALE}[^/]+\.ftl", english="templates"),),
+            (OwnerFiles("mozilla-account", rf"locale/{LOCALE}[^/]+\.ftl", english="en"),),
         ),
         Source(
             "sumo-l10n",

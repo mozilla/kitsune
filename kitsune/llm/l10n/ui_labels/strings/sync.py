@@ -31,7 +31,7 @@ from kitsune.llm.models import UIStringCatalog, UIStringSource
 
 log = logging.getLogger("k.llm")
 
-PARSER_VERSION = 1
+PARSER_VERSION = 2
 MAX_FILE_SIZE = 5 * 1024**2
 MAX_DOWNLOAD_SIZE = 1024**3
 # An owner with no list of shipped locales ships a locale when this share of one

@@ -10,26 +10,31 @@ from kitsune.llm.l10n.translator import translate
 from kitsune.llm.l10n.ui_labels.owners import LabelOwner
 from kitsune.llm.l10n.ui_labels.translation import CheckedTranslation, TranslationLabels
 from kitsune.llm.models import UIStringCatalog, UIStringSource
-from kitsune.products.tests import ProductFactory
 from kitsune.sumo.tests import TestCase
-from kitsune.wiki.tests import ApprovedRevisionFactory, DocumentFactory
+from kitsune.wiki.tests import ApprovedRevisionFactory
 
 ENGLISH = (
     "Click {menu View}, then {menu Help}. In Windows, open {menu Settings}. "
     "Set {pref browser.tabs.warnOnClose} and press {button OK}. Open {menu Settings}."
 )
-# Firefox's strings by English text, each with its French and Korean official label.
+# Firefox's strings by English text, each with its French official label.
 STRINGS = {
-    "view": {"menu-view": ("Affichage", "보기"), "button-view": ("Vue", "뷰")},
-    "help": {"menu-help": ("Aide", "도움말")},
-    "settings": {"menu-settings": ("Paramètres", "설정")},
-    "show": {"menu-show": ("Vue", "표시")},
+    "view": {"menu-view": "Affichage", "button-view": "Vue", "toolbar-view": "Affichage"},
+    "help": {"menu-help": "Aide"},
+    "settings": {"menu-settings": "Paramètres"},
 }
 CONFIG = "{pref browser.tabs.warnOnClose}"
-# What the LLM says at the start of its reply about the owner of each label of ENGLISH.
-# View is the first of its two spots, Windows' Settings has no owner we know, and
-# Firefox has no "OK". Position 3 is the config {pref}, which gets no number.
-OWNERS = "0>>>>firefox>>>>s1\n1>>>>firefox\n2>>>>unknown>>>>os\n4>>>>firefox\n5>>>>firefox\n"
+# What the LLM says at the start of its reply about each label of ENGLISH: where it is,
+# and its owner. View is the first of its two spots, Windows' Settings has no owner we
+# know, and Firefox has no "OK". Position 3 is the config {pref}, which gets no number.
+WHERE = "the menu bar of Firefox"
+OWNERS = (
+    f"0>>>>{WHERE}>>>>firefox>>>>s1\n"
+    f"1>>>>{WHERE}>>>>firefox\n"
+    "2>>>>the Windows Settings window>>>>unknown>>>>os\n"
+    f"4>>>>{WHERE}>>>>firefox\n"
+    f"5>>>>{WHERE}>>>>firefox\n"
+)
 TRANSLATED = "Cliquez {menu View}.<<<<translation-delimiter>>>>I translated it."
 
 
@@ -52,23 +57,20 @@ class MachineTranslationTests(TestCase):
                 text: [{"id": string_id, "text": text.title()} for string_id in strings]
                 for text, strings in STRINGS.items()
             },
-            comments={"menu-view": "The menu bar"},
+            comments={"menu-view": "The menu bar", "toolbar-view": "The\n  toolbar"},
         )
-        for index, locale in enumerate(("fr", "ko")):
-            UIStringCatalog.objects.create(
-                owner="firefox",
-                source=source,
-                locale=locale,
-                strings={
-                    string_id: official[index]
-                    for strings in STRINGS.values()
-                    for string_id, official in strings.items()
-                },
-            )
+        UIStringCatalog.objects.create(
+            owner="firefox",
+            source=source,
+            locale="fr",
+            strings={
+                string_id: official
+                for strings in STRINGS.values()
+                for string_id, official in strings.items()
+            },
+        )
         self.article = ApprovedRevisionFactory(
-            document=DocumentFactory(products=[ProductFactory(slug="firefox")]),
-            content=ENGLISH,
-            is_ready_for_localization=True,
+            content=ENGLISH, is_ready_for_localization=True
         ).document
 
     def test_the_llm_is_shown_each_label_with_what_its_owners_translate_it_to(self):
@@ -98,7 +100,8 @@ class MachineTranslationTests(TestCase):
                     "spots": {
                         "firefox": {
                             "s1": {
-                                "places": "menu-view (The menu bar)",
+                                # Every place is listed, and a note is put on one line.
+                                "places": "menu-view (The menu bar); toolbar-view (The toolbar)",
                                 "official": "{menu Affichage}",
                             },
                             "s2": {"places": "button-view", "official": "{menu Vue}"},
@@ -124,51 +127,49 @@ class MachineTranslationTests(TestCase):
             ],
         )
 
-    def test_an_earlier_official_label_settles_a_label_that_has_no_spot(self):
-        for english, expected in (
-            # Nothing says which "View" this is, so what the translation has is kept.
-            ("{menu View}, {menu Help}.", {0: ("kept", "Vue"), 1: ("only one", "Aide")}),
-            # "Vue" is also official for Show, so it can't say which of the two it stands for.
-            ("{menu View}, {menu Show}.", {0: ("unclear", ""), 1: ("only one", "Vue")}),
-        ):
-            with self.subTest(english):
-                article = ApprovedRevisionFactory(
-                    content=english, is_ready_for_localization=True
-                ).document
-                ApprovedRevisionFactory(
-                    document=DocumentFactory(locale="fr", parent=article),
-                    content="{menu Vue}.",
-                    based_on=article.latest_localizable_revision,
-                )
-                labels = TranslationLabels(article, "fr")
-                labels.check("{menu Vue}.", "0>>>>firefox\n1>>>>firefox")
-
-                self.assertEqual(
-                    {position: found[:2] for position, found in labels.found.items()}, expected
-                )
-
     def test_only_what_was_asked_for_is_read_from_the_reply(self):
         article = ApprovedRevisionFactory(
-            document=DocumentFactory(products=[ProductFactory(slug="firefox")]),
-            content="{menu View}, {pref Show}, {menu Help}.",
-            is_ready_for_localization=True,
+            content="{menu View}, {pref Show}, {menu Help}.", is_ready_for_localization=True
         ).document
         labels = TranslationLabels(article, "fr")
-        unclear = {0: LabelOwner("View", "unknown", "unclear")}
+        unclear = {0: LabelOwner("View", "unknown", "unclear", where=WHERE)}
         for lines, expected in (
-            ("0>>>>firefox>>>>s2", {0: LabelOwner("View", "firefox", spot="Vue")}),
-            ("0>>>>firefox>>>>none", {0: LabelOwner("View", "firefox", spot="")}),
+            (
+                f"0>>>>{WHERE}>>>>firefox>>>>s2",
+                {0: LabelOwner("View", "firefox", spot="Vue", where=WHERE)},
+            ),
+            (
+                f"0>>>>{WHERE}>>>>firefox>>>>none",
+                {0: LabelOwner("View", "firefox", spot="", where=WHERE)},
+            ),
             # A line ends where it ends, and an owner may be written with a capital.
             (
-                "0>>>>Firefox>>>>\n2>>>>firefox",
-                {0: LabelOwner("View", "firefox", spot=""), 2: LabelOwner("Help", "firefox")},
+                f"0>>>>{WHERE}>>>>Firefox>>>>\n2>>>>{WHERE}>>>>firefox",
+                {
+                    0: LabelOwner("View", "firefox", spot="", where=WHERE),
+                    2: LabelOwner("Help", "firefox", where=WHERE),
+                },
             ),
-            ("0>>>>unknown>>>>website", {0: LabelOwner("View", "unknown", "website")}),
-            ("0>>>>chrome", unclear),
+            (
+                f"0>>>>{WHERE}>>>>unknown>>>>website",
+                {0: LabelOwner("View", "unknown", "website", where=WHERE)},
+            ),
+            (f"0>>>>{WHERE}>>>>chrome", unclear),
             # Only a {pref} can hold config text.
-            ("0>>>>config", unclear),
-            ("1>>>>config", {1: LabelOwner("Show", "config")}),
-            ("7>>>>firefox", {}),
+            (f"0>>>>{WHERE}>>>>config", unclear),
+            (f"1>>>>{WHERE}>>>>config", {1: LabelOwner("Show", "config", where=WHERE)}),
+            (f"7>>>>{WHERE}>>>>firefox", {}),
+            # Only an owner's whole name counts.
+            (f"0>>>>{WHERE}>>>>Firefox for Android>>>>s2", unclear),
+            # Marks around a number or a name don't count.
+            (
+                f"- **0** >>>>{WHERE}>>>> `firefox` >>>> `s2`",
+                {0: LabelOwner("View", "firefox", spot="Vue", where=WHERE)},
+            ),
+            # The place may be left empty.
+            ("0>>>>>>>>firefox>>>>s2", {0: LabelOwner("View", "firefox", spot="Vue")}),
+            # A line in the old format, with no place, is read as unclear.
+            ("0>>>>firefox>>>>s2", {0: LabelOwner("View", "unknown", "unclear", where="firefox")}),
         ):
             with self.subTest(lines):
                 checked = labels.check("{menu View}, {pref Montrer}, {menu Help}.", lines)
@@ -176,61 +177,48 @@ class MachineTranslationTests(TestCase):
                 self.assertEqual(labels.owners, expected)
                 # Config text that the LLM found is checked like the config text we know.
                 self.assertEqual(
-                    checked.config_changed, ["{pref Show}"] if lines == "1>>>>config" else []
+                    checked.config_changed, ["{pref Show}"] if lines.startswith("1") else []
                 )
 
-    def test_the_check_gives_labels_left_in_english_their_official_label(self):
-        for locale, translation, expected in (
-            # A number that the LLM copied from the first part of the prompt is removed.
+    def test_the_check_lists_the_labels_without_their_official_label(self):
+        for owners, translation, missing, config_changed in (
+            # A label left in English or written with other letters is listed, not changed.
             (
-                "fr",
+                OWNERS,
                 "Cliquez sur ⟦0⟧{menu View}, puis {menu aide}. Dans Windows, ouvrez "
                 "{menu Settings}. Réglez {pref browser.tabs.warnonclose}, {button D'accord}. "
                 "Ouvrez {menu Settings}.",
-                CheckedTranslation(
-                    "Cliquez sur {menu Affichage}, puis {menu Aide}. Dans Windows, ouvrez "
-                    "{menu Settings}. Réglez {pref browser.tabs.warnonclose}, {button D'accord}. "
-                    "Ouvrez {menu Paramètres}.",
-                    [
-                        "{menu View} → {menu Affichage}",
-                        "{menu aide} → {menu Aide}",
-                        "{menu Settings} → {menu Paramètres}",
-                    ],
-                    [],
-                    [],
-                    [CONFIG],
-                ),
+                ["{menu View}", "{menu Help}", "{menu Settings}"],
+                [CONFIG],
             ),
-            # "Vue" is official for another spot of View, so the spot's official label goes in.
-            # A label the LLM made up, like "Assistance", can't be checked.
+            # "Vue" is the official label of another spot of View, and "Assistance" is made up.
             (
-                "fr",
+                OWNERS,
                 f"{{menu Vue}}, {{menu Assistance}}, {{menu Paramètres}}, {CONFIG}, {{menu Options}}.",
-                CheckedTranslation(
-                    "{menu Affichage}, {menu Assistance}, {menu Paramètres}, "
-                    f"{CONFIG}, {{menu Options}}.",
-                    ["{menu Vue} → {menu Affichage}"],
-                    [],
-                    ["{menu Help}"],
-                    [],
-                ),
+                ["{menu View}", "{menu Help}"],
+                [],
             ),
-            # The 를 was chosen for "Settings". 설정 would need 을.
+            # A label counts in a comment, and as a part of a path.
             (
-                "ko",
-                f"{{menu Help}} 메뉴. {{menu Settings}}. {CONFIG}. {{menu Settings}}를 여세요.",
-                CheckedTranslation(
-                    f"{{menu 도움말}} 메뉴. {{menu Settings}}. {CONFIG}. {{menu Settings}}를 여세요.",
-                    ["{menu Help} → {menu 도움말}"],
-                    ["{menu Settings}"],
-                    ["{menu View}"],
-                    [],
-                ),
+                OWNERS,
+                f"<!-- {{menu Affichage}} --> {{menu Aide > Paramètres}}, {CONFIG}.",
+                [],
+                [],
+            ),
+            # With no spot chosen, View has no official label to miss. One "Paramètres"
+            # can't stand for both uses of Settings.
+            (
+                f"0>>>>{WHERE}>>>>firefox>>>>none\n2>>>>{WHERE}>>>>firefox\n5>>>>{WHERE}>>>>firefox\n",
+                f"{{menu View}}, {{menu Paramètres}}, {CONFIG}, {{menu Settings}}.",
+                ["{menu Settings}"],
+                [],
             ),
         ):
             with self.subTest(translation):
+                # Only a number that the LLM copied from the first part of the prompt is removed.
                 self.assertEqual(
-                    TranslationLabels(self.article, locale).check(translation, OWNERS), expected
+                    TranslationLabels(self.article, "fr").check(translation, owners),
+                    CheckedTranslation(translation.replace("⟦0⟧", ""), missing, config_changed),
                 )
 
     def test_a_problem_with_the_labels_does_not_stop_the_translation(self):
@@ -269,7 +257,7 @@ class MachineTranslationTests(TestCase):
 
         self.assertEqual(content["translation"], "Cliquez {menu View}.")
 
-    def test_a_translation_gets_the_official_labels_only_when_the_switch_is_on(self):
+    def test_the_llm_is_asked_about_the_labels_only_when_the_switch_is_on(self):
         sent = []
 
         def llm(prompt):
@@ -297,18 +285,20 @@ class MachineTranslationTests(TestCase):
             "extra text of any kind**.\n# Prior translation\n",
         ):
             self.assertIn(seam, sent[0])
-        self.assertEqual(official["content"]["translation"], "Cliquez {menu Affichage}.")
+        # The translation stays as the LLM wrote it. What it lacks goes into the explanation.
+        self.assertEqual(official["content"]["translation"], "Cliquez {menu View}.")
         self.assertEqual(
             official["content"]["explanation"],
             "I translated it.\n\n"
             "UI labels: 3 of 5 have an official label.\n"
-            "{menu View} → Affichage (firefox, one of 2 official labels, chosen by spot menu-view)\n"
-            "{menu Help} → Aide (firefox, the only translation)\n"
-            "{menu Settings} has no official label (unknown: os)\n"
-            "{button OK} has no official label (firefox, no string)\n"
-            "{menu Settings} → Paramètres (firefox, the only translation)\n"
-            "Changed to the official label by the check: {menu View} → {menu Affichage}.\n"
-            "Have an official label that the translation doesn't use: {menu Help}, {menu Settings}.\n"
+            "{menu View} → Affichage (firefox, one of 2 official labels, chosen by spot menu-view)"
+            f" — {WHERE}\n"
+            f"{{menu Help}} → Aide (firefox, the only translation) — {WHERE}\n"
+            "{menu Settings} has no official label (unknown: os) — the Windows Settings window\n"
+            f"{{button OK}} has no official label (firefox, no string) — {WHERE}\n"
+            f"{{menu Settings}} → Paramètres (firefox, the only translation) — {WHERE}\n"
+            "Have an official label that the translation doesn't use: "
+            "{menu View}, {menu Help}, {menu Settings}.\n"
             f"Config text that the translation changed: {CONFIG}.",
         )
         # Only the content's prompt asks about the labels, and only with the switch on.
