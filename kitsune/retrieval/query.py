@@ -304,7 +304,7 @@ def _aaq_clause(
             locale=locale,
             lexical_query=lexical_query,
             product_id=product_id,
-            exclude_archived=search.is_simple_search(parsed),
+            is_simple_search=search.is_simple_search(parsed),
         ),
     )
 

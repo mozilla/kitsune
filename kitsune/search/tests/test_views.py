@@ -14,7 +14,13 @@ from kitsune.products.tests import (
     ProductSupportConfigFactory,
     ZendeskConfigFactory,
 )
-from kitsune.questions.tests import AAQConfigFactory, QuestionLocaleFactory
+from kitsune.questions.tests import (
+    AAQConfigFactory,
+    AnswerFactory,
+    QuestionFactory,
+    QuestionLocaleFactory,
+)
+from kitsune.search.documents import QuestionDocument
 from kitsune.search.hybrid import HybridSearchResults
 from kitsune.search.search import QuestionSearch, WikiSearch
 from kitsune.search.tests import ElasticTestCase
@@ -301,6 +307,37 @@ class TestHybridSearchSwitch(TestCase):
         self.assertIn("q=firefox", response.url)
         self.assertIn("w=1", response.url)
         self.assertIn("page=1", response.url)
+
+
+@override_settings(CELERY_TASK_ALWAYS_EAGER=True)
+class TestQuestionsInAdvancedSearch(ElasticTestCase):
+    def test_only_an_advanced_search_finds_unanswered_and_archived_questions(self):
+        AnswerFactory(question=QuestionFactory(title="printer answered"))
+        AnswerFactory(question=QuestionFactory(title="printer archived", is_archived=True))
+        QuestionFactory(title="printer unanswered")
+        QuestionDocument._index.refresh()
+
+        url = reverse("search", locale="en-US")
+        everything = ["printer answered", "printer archived", "printer unanswered"]
+        cases = (
+            ("printer", ["printer answered"]),
+            ("printer questions:all", everything),
+            ("field:title:printer", everything),
+            ("printer exact:question_has_answers:false", ["printer unanswered"]),
+        )
+        # w=2 searches questions only, so hybrid search needs no article data.
+        for hybrid in (False, True):
+            for query, expected in cases:
+                with (
+                    self.subTest(hybrid=hybrid, query=query),
+                    override_switch("retrieval-hybrid-search", active=hybrid),
+                ):
+                    response = self.client.get(url, {"format": "json", "q": query, "w": 2})
+                    self.assertEqual(response.status_code, 200)
+                    self.assertEqual(
+                        sorted(result["title"] for result in response.json()["results"]),
+                        expected,
+                    )
 
 
 class LegacyResultTests(SimpleTestCase):

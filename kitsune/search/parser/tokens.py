@@ -45,6 +45,16 @@ class TermToken(BaseToken):
         return DSLQ("simple_query_string", **params)
 
 
+class AllQuestionsToken(BaseToken):
+    """Matches everything, and makes the search advanced so that it covers all questions."""
+
+    def __repr__(self):
+        return "AllQuestionsToken()"
+
+    def elastic_query(self, context):
+        return DSLQ("match_all")
+
+
 class RangeToken(BaseToken):
     def __repr__(self):
         return r"RangeToken(field={}, operator={}, value={})".format(

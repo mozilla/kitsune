@@ -75,8 +75,12 @@ def same_base_index(a, b):
     return a.split("_")[:-1] == b.split("_")[:-1]
 
 
-def build_question_search_query(*, locale, lexical_query, product_id=None, exclude_archived=False):
-    """Apply the shared AAQ eligibility filters to a rendered lexical query."""
+def build_question_search_query(*, locale, lexical_query, is_simple_search, product_id=None):
+    """
+    Apply the shared AAQ eligibility filters to a rendered lexical query.
+
+    A simple search only finds questions that have replies and are not archived.
+    """
     filters = [
         DSLQ("term", _index=QuestionDocument.Index.read_alias),
         DSLQ("exists", field=f"question_title.{locale}"),
@@ -84,9 +88,9 @@ def build_question_search_query(*, locale, lexical_query, product_id=None, exclu
             "range",
             question_created={"gte": datetime.now(UTC) - timedelta(days=QUESTION_DAYS_DELTA)},
         ),
-        DSLQ("term", question_has_answers=True),
     ]
-    if exclude_archived:
+    if is_simple_search:
+        filters.append(DSLQ("term", question_has_answers=True))
         filters.append(DSLQ("term", question_is_archived=False))
     if product_id is not None:
         filters.append(DSLQ("term", question_product_id=product_id))
@@ -184,7 +188,7 @@ class QuestionSearch(SumoSearch):
             locale=self.locale,
             lexical_query=self.build_query(),
             product_id=self.product.id if self.product else None,
-            exclude_archived=self.is_simple_search(),
+            is_simple_search=self.is_simple_search(),
         )
 
     def make_result(self, hit):
