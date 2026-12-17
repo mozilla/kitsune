@@ -36,7 +36,7 @@ class QuestionsFeed(Feed):
 
             if topic_slug:
                 query["topic"] = get_object_or_404(
-                    Topic, slug=topic_slug, products__slug=product_slug
+                    Topic.active, slug=topic_slug, products=query["product"]
                 )
         if locale:
             query["locale"] = locale

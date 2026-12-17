@@ -90,6 +90,31 @@ class ForumTestFeeds(TestCase):
         )
         self.assertEqual(200, self.client.get(feed.attrib["href"]).status_code)
 
+    def test_question_feed_ignores_archived_topic_with_same_slug(self):
+        """An archived topic sharing a slug with a live one must not break the feed."""
+        p = ProductFactory()
+        archived = TopicFactory(slug="privacy-and-security", is_archived=True, products=[p])
+        active = TopicFactory(slug="privacy-and-security", products=[p])
+        QuestionFactory(title="Question in the live topic", product=p, topic=active)
+        QuestionFactory(title="Question in the archived topic", product=p, topic=archived)
+
+        res = self.client.get(
+            urlparams(reverse("questions.feed"), product=p.slug, topic=active.slug)
+        )
+
+        self.assertEqual(200, res.status_code)
+        self.assertContains(res, "Question in the live topic")
+        self.assertNotContains(res, "Question in the archived topic")
+
+    def test_question_feed_with_only_archived_topic(self):
+        """A topic slug that only matches an archived topic is not found."""
+        p = ProductFactory()
+        t = TopicFactory(is_archived=True, products=[p])
+
+        res = self.client.get(urlparams(reverse("questions.feed"), product=p.slug, topic=t.slug))
+
+        self.assertEqual(404, res.status_code)
+
     def test_question_feed_with_locale(self):
         """Test that questions feeds with products and topics work."""
         url = reverse("questions.list", args=["all"], locale="pt-BR")
