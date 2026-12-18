@@ -89,6 +89,11 @@ class AudiencesWidget(forms.SelectMultiple):
     public_label = _lazy("Public")
     private_label = _lazy("Private")
 
+    def use_required_attribute(self, initial):
+        # Tom Select hides this <select>, so the browser would block the submit with an error
+        # nobody can see. Let the server reject an empty selection and show its message instead.
+        return False
+
     def create_option(self, name, value, label, selected, index, subindex=None, attrs=None):
         option = super().create_option(name, value, label, selected, index, subindex, attrs)
         if audience := getattr(value, "instance", None):
