@@ -10,7 +10,7 @@ from kitsune.sumo.tests import TestCase
 from kitsune.sumo.urlresolvers import reverse
 from kitsune.users.tests import GroupFactory, UserFactory
 from kitsune.wiki.config import DEFAULT_AUDIENCE_SLUG
-from kitsune.wiki.forms import DocumentForm
+from kitsune.wiki.forms import AUDIENCE_REQUIRED, DocumentForm
 from kitsune.wiki.managers import has_private_kb_access
 from kitsune.wiki.models import Audience, Document, DocumentAudience, Revision
 from kitsune.wiki.tests import (
@@ -299,3 +299,12 @@ class AudiencesWidgetTests(TestCase):
         doc = self._render()
         self.assertEqual(doc(f"option[value='{self.public.pk}']").attr("data-public"), "true")
         self.assertEqual(doc(f"option[value='{self.private.pk}']").attr("data-public"), "false")
+
+    def test_empty_selection_is_rejected_by_the_server(self):
+        # No "required" attribute: the browser can't show its error on the hidden select.
+        self.assertIsNone(self._render()("select").attr("required"))
+        form = DocumentForm(
+            {**new_document_data(), "audiences": []}, can_assign_audiences=True, locale="en-US"
+        )
+        self.assertFalse(form.is_valid())
+        self.assertEqual(form.errors["audiences"], [str(AUDIENCE_REQUIRED)])

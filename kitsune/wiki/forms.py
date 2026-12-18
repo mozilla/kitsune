@@ -88,6 +88,7 @@ COMMENT_LONG = _lazy(
 )
 PRODUCT_REQUIRED = _lazy("Please select at least one product.")
 TOPIC_REQUIRED = _lazy("Please select at least one topic.")
+AUDIENCE_REQUIRED = _lazy("An article must belong to at least one knowledge base.")
 RELATED_DOCUMENTS_DISALLOWED = _lazy(
     "Related documents are not allowed for Templates and Canned Responses."
 )
@@ -155,6 +156,7 @@ class DocumentForm(forms.ModelForm):
         queryset=Audience.objects.order_by("name"),
         widget=AudiencesWidget,
         required=True,
+        error_messages={"required": AUDIENCE_REQUIRED},
         label=_lazy("Knowledge bases"),
         help_text=_lazy(
             "Readers of any selected knowledge base can read this article. "
