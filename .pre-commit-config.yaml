@@ -10,7 +10,7 @@ repos:
       - id: check-merge-conflict
       - id: debug-statements
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.17.6
+    rev: v0.17.7
     hooks:
       - id: ruff-check
         files: "^kitsune/"
@@ -21,7 +21,7 @@ repos:
     hooks:
       - id: prettier
         additional_dependencies:
-          - prettier@3.10.2
+          - prettier@3.10.3
           - prettier-plugin-svelte@4.2.0
         files: "^svelte/"
   - repo: local
@@ -57,24 +57,24 @@ repos:
     hooks:
       - id: mypy
         additional_dependencies:
-          - boto3-stubs==1.44.21
+          - boto3-stubs==1.45.1
           - types-redis==4.6.0.20241004
           - types-requests==2.33.0.20261030
-          - types-python-dateutil==2.9.0.20261122
-          - types-simplejson==4.3.0.20261112
-          - types-PyYAML==6.0.12.20261206
-          - types-Markdown==3.11.4.20261206
+          - types-python-dateutil==2.9.0.20261216
+          - types-simplejson==4.3.0.20261216
+          - types-PyYAML==6.0.12.20261216
+          - types-Markdown==3.11.4.20261216
         files: "^kitsune/"
         exclude: "/migrations/"
   - repo: https://github.com/pre-commit/mirrors-eslint
-    rev: v10.16.0
+    rev: v10.17.0
     hooks:
       - id: eslint
         files: "^(svelte/|webpack/).*\\.(js|ts|jsx|tsx)$"
         exclude: "webpack/.*|webpack\\..*\\.js"
         additional_dependencies:
-          - eslint@10.16.0
-          - eslint-plugin-import-x@4.19.0
+          - eslint@10.17.0
+          - eslint-plugin-import-x@4.20.3
   - repo: https://github.com/thibaudcolas/pre-commit-stylelint
     rev: v18.2.0
     hooks:
