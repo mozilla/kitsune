@@ -6,6 +6,7 @@ from django.template.loader import render_to_string
 from django.test import override_settings
 from django.test.client import RequestFactory
 from django.utils import translation
+from django.utils.translation import trans_real
 from jinja2 import UndefinedError
 from parameterized import parameterized
 from pyquery import PyQuery as pq
@@ -58,6 +59,16 @@ class BaseTemplateTests(MockRequestTests):
         html = render_to_string(self.template, request=self.request)
         self.assertEqual("rtl", pq(html)("html").attr["dir"])
         translation.deactivate()
+
+    def test_logo_alt_text_is_localized(self):
+        """The alt text of the logo in the navbar can be translated."""
+        self.addCleanup(trans_real._translations.pop, "de", None)
+        trans_real.translation("de")._catalog["Mozilla Support Logo"] = "Das Mozilla-Support-Logo"
+        self.request.LANGUAGE_CODE = "de"
+        self.request.user = UserFactory()
+        with translation.override("de"):
+            html = render_to_string(self.template, request=self.request)
+        self.assertEqual("Das Mozilla-Support-Logo", pq(html)(".sumo-nav--logo img").attr["alt"])
 
     def test_multi_feeds(self):
         """Ensure that multiple feeds are put into the page when set."""
