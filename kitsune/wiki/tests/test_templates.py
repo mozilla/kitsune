@@ -454,6 +454,13 @@ class DocumentLocalizedTaxonomyTests(TestCase):
         assert "Feuerfuchs Fokus" in metadata
         assert "Firefox Focus" not in metadata
 
+    def test_product_logo_alt_text(self):
+        response = self.get_document()
+        self.assertEqual(200, response.status_code)
+        alt = pq(response.content)(".documents-product-title img").attr["alt"]
+        assert "Feuerfuchs Fokus" in alt
+        assert "logo" in alt.lower()
+
 
 class RevisionTests(TestCase):
     """Tests for the Revision template"""
