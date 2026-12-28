@@ -486,10 +486,10 @@
                           <li>{{ question.metadata.os }}</li>
                         {% endif %}
                         {% if question.metadata.ff_version %}
-                          <li>Firefox {{ question.metadata.ff_version }}</li>
+                          <li>{{ _('Firefox {version}')|f(version=question.metadata.ff_version) }}</li>
                         {% endif %}
                         {% if question.metadata.tb_version %}
-                          <li>Thunderbird {{ question.metadata.tb_version }}</li>
+                          <li>{{ _('Thunderbird {version}')|f(version=question.metadata.tb_version) }}</li>
                         {% endif %}
                         {% if question.metadata.device %}
                           <li>{{ _('Device:') }} {{ question.metadata.device }}</li>

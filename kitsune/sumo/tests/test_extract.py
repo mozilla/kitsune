@@ -3,9 +3,12 @@ from contextlib import contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from babel.messages.extract import extract_from_file
+from django.conf import settings
 from django.test import SimpleTestCase
 from django.utils import timezone
 
+from kitsune.lib.babel import extract_jinja
 from kitsune.sumo.management.commands.extract import Command
 
 
@@ -21,6 +24,13 @@ def chdir(path):
 
 class ExtractCommandTests(SimpleTestCase):
     """Test that the extract command works and applies the correct resource comment."""
+    def test_question_product_version_labels_are_extractable(self):
+        template = Path(settings.ROOT) / "kitsune/questions/jinja2/questions/question_details.html"
+        messages = {message for _, message, _, _ in extract_from_file(extract_jinja, template)}
+
+        self.assertIn("Firefox {version}", messages)
+        self.assertIn("Thunderbird {version}", messages)
+
     def test_extract_writes_template_files_without_author_placeholder(self):
         with TemporaryDirectory() as tempdir:
             root = Path(tempdir)
