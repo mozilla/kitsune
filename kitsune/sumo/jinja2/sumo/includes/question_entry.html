@@ -222,11 +222,13 @@
               <rect x="2" y="3" width="7" height="7"/><rect x="15" y="3" width="7" height="7"/>
               <rect x="2" y="14" width="7" height="7"/><rect x="15" y="14" width="7" height="7"/>
             </svg>
-            {{ _product_title|forceescape }}
+            {% if question.channel != "direct_support" and user_is_contributor and question.product_version %}
+              {# L10n: Product name and version, e.g. Firefox 130.0. #}
+              {{ _('{product} {version}')|f(product=_product_title, version=question.product_version) }}
+            {% else %}
+              {{ _product_title|forceescape }}
+            {% endif %}
           </a>
-          {% if question.channel != "direct_support" and user_is_contributor and question.product_version %}
-           {{ question.product_version }}
-          {% endif %}
         </span>
       {% endif %}
       {% if question.topic and _topic_url %}
