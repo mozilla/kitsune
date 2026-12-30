@@ -13,6 +13,7 @@ from django.test import Client, TransactionTestCase, override_settings
 from django.urls import path
 
 from kitsune.customercare.models import CompanyIdentity
+from kitsune.customercare.tests import EnterpriseTicketFactory
 from kitsune.customercare.zendesk import ZendeskClient
 from kitsune.groups import membership
 from kitsune.groups.models import GroupProfile
@@ -48,6 +49,9 @@ class ContractAdminFixtures:
 
     def change_url(self, contract):
         return reverse("admin:products_supportcontract_change", args=[contract.pk])
+
+    def delete_url(self, contract):
+        return reverse("admin:products_supportcontract_delete", args=[contract.pk])
 
     def covered(self, starts_on="2026-01-01", ends_on="2026-03-31", **kwargs):
         kwargs.setdefault("contract__company", self.company)
@@ -301,26 +305,40 @@ class SupportContractAdminTests(ContractAdminFixtures, TestCase):
             [None, None],
         )
 
-    def test_admin_never_deletes_contracts_or_coverages(self):
+    def test_contract_edits_never_delete_coverages(self):
         coverage = self.covered(contract__status=Status.CANCELLED)
         data = self.contract_data(contract=coverage.contract)
         data["coverages-0-DELETE"] = "on"
         response = self.client.post(self.change_url(coverage.contract), data)
         self.assertEqual(response.status_code, 302)
-        url = reverse("admin:products_supportcontract_delete", args=[coverage.contract_id])
-        self.assertEqual(self.client.get(url).status_code, 403)
-        self.assertEqual(self.client.post(url, {"post": "yes"}).status_code, 403)
-        url = reverse("admin:products_supportcontract_changelist")
-        self.assertNotContains(self.client.get(url), 'value="delete_selected"')
-        response = self.client.post(
-            url,
-            {
-                "action": "delete_selected",
-                "_selected_action": [coverage.contract_id],
-                "post": "yes",
-            },
-        )
-        self.assertEqual(response.status_code, 200)
+        self.assertTrue(self.company.support_contracts.filter(coverages=coverage).exists())
+
+    def test_only_cancelled_contracts_can_be_deleted(self):
+        for status, deletable in (
+            (Status.ACTIVE, False),
+            (Status.SUSPENDED, False),
+            (Status.CANCELLED, True),
+        ):
+            for bulk in (False, True):
+                with self.subTest(status=status, bulk=bulk):
+                    contract = self.covered(contract__status=status).contract
+                    if bulk:
+                        url = reverse("admin:products_supportcontract_changelist")
+                        data = {"action": "delete_selected", "_selected_action": [contract.pk]}
+                    else:
+                        url = self.delete_url(contract)
+                        data = {}
+                    response = self.client.post(url, {**data, "post": "yes"})
+                    self.assertEqual(response.status_code, 302 if deletable else 403)
+                    self.assertEqual(
+                        SupportContract.objects.filter(pk=contract.pk).exists(), not deletable
+                    )
+
+    def test_cancelled_contract_with_tickets_cannot_be_deleted(self):
+        coverage = self.covered(contract__status=Status.CANCELLED)
+        EnterpriseTicketFactory(coverage=coverage)
+        response = self.client.post(self.delete_url(coverage.contract), {"post": "yes"})
+        self.assertEqual(len(response.context["protected"]), 1)
         self.assertTrue(self.company.support_contracts.filter(coverages=coverage).exists())
 
     def test_company_deletion_preserves_contract_history(self):

@@ -86,10 +86,13 @@ Behavior:
   contract has no coverage, so it grants no support until staff add one.
 - Active and suspended contracts of a company can't cover the same product in overlapping
   periods; cancelled ones never block.
-- Admin can't delete contracts or coverages. Cancel to retire one; to fix a mistake, cancel
-  it and enter a new one.
+- Cancel a contract to retire it; to fix a mistake, cancel it and enter a new one. Admin can
+  delete a contract, with its coverages, only once it's cancelled, and never while support
+  tickets reference it. A later Salesforce event for a deleted contract creates it again.
 - A company with contracts, in any status, can't be deleted, moved from under the root, or
   given another Django group in admin.
+- Deleting a company or department in admin also deletes its Django group, its departments,
+  and their Django groups. A Django group with a profile elsewhere is kept.
 
 ### Effective coverage
 

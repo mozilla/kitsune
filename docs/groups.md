@@ -132,6 +132,9 @@ docker compose run --rm web python manage.py test kitsune.groups.tests.test_mode
 - **Member visibility**: root members see the whole tree; subgroup members see only their
   branch (with isolation).
 - **Deletion rights**: only root leaders can delete subgroups.
+- **Django groups**: deleting a profile deletes its subgroups' Django groups but keeps its
+  own, except in admin for enterprise companies and departments. Deleting a Django group
+  deletes its profiles.
 
 ## References
 
