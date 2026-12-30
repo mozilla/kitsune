@@ -47,6 +47,25 @@ class GroupProfileQuerySet(MP_NodeQuerySet):
             .annotate(depth=Max("profile__depth"))
         )
 
+    def enterprise_groups(self):
+        """
+        The Groups of the companies and departments among these profiles.
+
+        Leaves out any Group that also has a profile outside these subtrees.
+        """
+        profiles = self.model.objects.using(self.db)
+        elsewhere = (
+            profiles.filter(group=OuterRef("pk"))
+            .exclude(pk__in=self.values("pk"))
+            .exclude(pk__in=self.descendants().values("pk"))
+        )
+        companies = enterprise_profiles(self.db).filter(pk__in=self.values("pk"))
+        return (
+            Group.objects.using(self.db)
+            .filter(pk__in=companies.values("group_id"))
+            .exclude(Exists(elsewhere))
+        )
+
     def delete(self, *args, _sync_enterprise_memberships=True, **kwargs):
         # Treebeard reads paths in one query and deletes by path in another, so a
         # move in between could make it delete the wrong subtree.

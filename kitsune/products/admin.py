@@ -641,8 +641,11 @@ class SupportContractAdmin(admin.ModelAdmin):
     def get_readonly_fields(self, request, obj=None):
         return ("company", "salesforce_modified_at") if obj else ("salesforce_modified_at",)
 
+    # Saving the cancellation revokes the company's chats; deleting alone wouldn't.
     def has_delete_permission(self, request, obj=None):
-        return False
+        if obj is not None and obj.status != SupportContract.Status.CANCELLED:
+            return False
+        return super().has_delete_permission(request, obj)
 
     def changeform_view(self, request, object_id=None, form_url="", extra_context=None):
         if request.method != "POST":

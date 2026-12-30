@@ -5,7 +5,7 @@ from django import forms
 from django.contrib.admin.sites import AdminSite
 from django.contrib.auth.models import Group, Permission
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import RequestFactory
+from django.test import RequestFactory, override_settings
 from django.urls import reverse
 
 from kitsune.groups.admin import GroupProfileAdmin, GroupProfileAdminForm
@@ -214,3 +214,54 @@ class DeleteConfirmationTests(TestCase):
         self.assertEqual(resp.status_code, 403)
         self.assertTrue(GroupProfile.objects.filter(pk=self.company.pk).exists())
         self.assertTrue(Group.objects.filter(pk=self.team.group_id).exists())
+
+    @override_settings(ENTERPRISE_GROUP_SLUG="root")
+    def test_enterprise_profile_delete_lists_and_deletes_its_group(self):
+        self._login(UserFactory(is_staff=True, is_superuser=True))
+
+        resp = self.client.get(self.profile_delete_url)
+        for profile in (self.company, self.team):
+            self.assertContains(resp, self._group_entry(profile), count=1)
+            self.assertContains(resp, self._profile_entry(profile), count=1)
+
+        resp = self.client.post(self.profile_delete_url, {"post": "yes"})
+        self.assertEqual(resp.status_code, 302)
+        deleted = [self.company, self.team]
+        self.assertFalse(GroupProfile.objects.filter(pk__in=[p.pk for p in deleted]).exists())
+        self.assertFalse(Group.objects.filter(pk__in=[p.group_id for p in deleted]).exists())
+        self.assertEqual(GroupProfile.find_problems(), ([], [], [], [], []))
+
+    @override_settings(ENTERPRISE_GROUP_SLUG="root")
+    def test_bulk_profile_delete_keeps_shared_and_non_enterprise_groups(self):
+        shared, contributors = (
+            Group.objects.create(name=name) for name in ("Shared", "Contributors")
+        )
+        shared_company = GroupProfile.objects.add_child(
+            self.root, create_kwargs={"group": shared, "slug": "shared"}
+        )
+        elsewhere = GroupProfile.objects.add_root(
+            create_kwargs={"group": shared, "slug": "elsewhere"}
+        )
+        contributors_profile = GroupProfile.objects.add_root(
+            create_kwargs={"group": contributors, "slug": "contributors"}
+        )
+        self._login(UserFactory(is_staff=True, is_superuser=True))
+
+        selected = [self.company, self.team, shared_company, contributors_profile]
+        resp = self.client.post(
+            reverse("admin:groups_groupprofile_changelist"),
+            {
+                "action": "delete_selected",
+                "_selected_action": [p.pk for p in selected],
+                "post": "yes",
+            },
+        )
+
+        self.assertEqual(resp.status_code, 302)
+        self.assertFalse(GroupProfile.objects.filter(pk__in=[p.pk for p in selected]).exists())
+        self.assertTrue(GroupProfile.objects.filter(pk=elsewhere.pk).exists())
+        self.assertCountEqual(
+            Group.objects.filter(pk__in=[p.group_id for p in selected]),
+            [shared, contributors],
+        )
+        self.assertEqual(GroupProfile.find_problems(), ([], [], [], [], []))

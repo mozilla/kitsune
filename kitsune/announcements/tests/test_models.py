@@ -1,9 +1,11 @@
 from datetime import timedelta
 
+from django.contrib.auth.models import Group
 from django.utils import timezone
 
 from kitsune.announcements.models import Announcement
 from kitsune.announcements.tests import AnnouncementFactory
+from kitsune.groups.tests import DepartmentFactory
 from kitsune.products.tests import PlatformFactory, ProductFactory
 from kitsune.sumo.tests import TestCase
 from kitsune.users.tests import GroupFactory, UserFactory
@@ -43,6 +45,30 @@ class AnnouncementModelTests(TestCase):
         announcement = AnnouncementFactory()
         announcement.groups.add(self.group)
         self.assertEqual(0, Announcement.get_site_wide().count())
+
+    def test_deleting_all_its_groups_does_not_make_an_announcement_site_wide(self):
+        one, two, three = GroupFactory.create_batch(3)
+        department = DepartmentFactory()
+        company = department.get_parent()
+        for name, groups, deleted in (
+            ("its only group", [one], [one]),
+            ("both groups at once", [two, three], [two, three]),
+            ("a company and its department", [company.group, department.group], [company.group]),
+        ):
+            with self.subTest(name):
+                announcement = AnnouncementFactory()
+                announcement.groups.set(groups)
+                Group.objects.filter(pk__in=[group.pk for group in deleted]).delete()
+                self.assertFalse(announcement.groups.exists())
+                self.assertNotIn(announcement, Announcement.get_site_wide())
+
+    def test_deleting_one_of_its_groups_keeps_an_announcement_for_the_others(self):
+        other_group = GroupFactory()
+        announcement = AnnouncementFactory()
+        announcement.groups.set([self.group, other_group])
+        other_group.delete()
+        self.assertIn(announcement, Announcement.get_site_wide(group_ids=[self.group.pk]))
+        self.assertNotIn(announcement, Announcement.get_site_wide())
 
     def test_for_groups(self):
         """Test that get_site_wide returns both site-wide and group-specific announcements."""

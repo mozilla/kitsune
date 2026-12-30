@@ -105,12 +105,30 @@ class GroupProfileAdmin(TreeAdmin):
             return HttpResponseBadRequest(message)
 
     def get_deleted_objects(self, objs, request):
+        profiles = GroupProfile.objects.filter(pk__in=[profile.pk for profile in objs])
+        own_groups = list(profiles.enterprise_groups())
+        # The own groups list their profiles, through the cascade.
         return add_subgroups_to_deleted_objects(
-            super().get_deleted_objects(objs, request),
-            GroupProfile.objects.filter(pk__in=[profile.pk for profile in objs]),
+            super().get_deleted_objects(profiles.exclude(group__in=own_groups), request),
+            profiles,
             request,
             self.admin_site,
+            own_groups=own_groups,
         )
+
+    def delete_model(self, request, obj):
+        self.delete_queryset(request, GroupProfile.objects.filter(pk=obj.pk))
+
+    def delete_queryset(self, request, queryset):
+        """Delete companies and departments along with their Groups; other Groups are kept."""
+        with lock_enterprise_hierarchy(exclusive=True):
+            profiles = GroupProfile.objects.filter(
+                pk__in=list(queryset.values_list("pk", flat=True))
+            )
+            group_ids = list(profiles.enterprise_groups().values_list("pk", flat=True))
+            # Deleting a Group deletes its profiles and subgroups too.
+            Group.objects.filter(pk__in=group_ids).delete()
+            profiles.delete()
 
     def get_readonly_fields(self, request, obj=None):
         """Make visibility, visible_to_groups, and isolation_enabled read-only for subgroups."""
@@ -200,12 +218,14 @@ class GroupProfileAdmin(TreeAdmin):
         form.instance.group.user_set.add(*form.instance.leaders.all())
 
 
-def add_subgroups_to_deleted_objects(deleted, profiles, request, admin_site, listed_groups=()):
+def add_subgroups_to_deleted_objects(
+    deleted, profiles, request, admin_site, listed_groups=(), own_groups=()
+):
     """
     Add to a delete confirmation page what deleting these profiles also deletes.
     """
     to_delete, model_count, perms_needed, protected = deleted
-    groups = list(profiles.subgroup_groups())
+    groups = [*own_groups, *profiles.subgroup_groups()]
     if groups:
         more_to_delete, _, more_perms_needed, more_protected = get_deleted_objects(
             groups, request, admin_site
