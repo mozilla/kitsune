@@ -5,7 +5,7 @@ from django.contrib.auth.models import Group, User
 from django.db import models
 from django.db.models import Q
 from django.db.models.functions import Now
-from django.db.models.signals import m2m_changed
+from django.db.models.signals import m2m_changed, post_delete, pre_delete
 from django.dispatch import receiver
 from django.utils import timezone
 
@@ -140,3 +140,21 @@ def connector(sender, **kw):
                 send_group_email.delay(instance.pk)
             elif now < instance.show_after:
                 send_group_email.delay(instance.pk, eta=instance.show_after)
+
+
+@receiver(pre_delete, sender=Group, dispatch_uid="announcements.remember_announcements")
+def remember_announcements(sender, instance, using, **kwargs):
+    instance._announcement_ids = list(
+        Announcement.objects.using(using).filter(groups=instance).values_list("pk", flat=True)
+    )
+
+
+@receiver(post_delete, sender=Group, dispatch_uid="announcements.end_without_groups")
+def end_announcements_without_groups(sender, instance, using, **kwargs):
+    """End announcements that lost their last group, since having no groups means site-wide."""
+    now = timezone.now()
+    Announcement.objects.using(using).filter(
+        Q(show_until__isnull=True) | Q(show_until__gt=now),
+        pk__in=instance._announcement_ids,
+        groups__isnull=True,
+    ).update(show_until=now)

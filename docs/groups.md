@@ -134,7 +134,7 @@ docker compose run --rm web python manage.py test kitsune.groups.tests.test_mode
 - **Deletion rights**: only root leaders can delete subgroups.
 - **Django groups**: deleting a profile deletes its subgroups' Django groups but keeps its
   own, except in admin for enterprise companies and departments. Deleting a Django group
-  deletes its profiles.
+  deletes its profiles and ends announcements that have no other group.
 
 ## References
 
